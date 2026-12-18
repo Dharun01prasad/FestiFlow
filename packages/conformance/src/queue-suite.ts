@@ -274,9 +274,8 @@ export function runQueueConformance(opts: QueueSuiteOptions): void {
     assert.ok(!counts.some((c) => c.stallId === STALL.postcards), 'activity stalls have no queue');
   });
 
-  // Contract rev 1.1 (additive). Marked todo until the queue package implements proofSecret;
-  // the lead removes `todo` when that PR merges.
-  test(`[${label}] proofSecret derivation is stable across engines (PROOF_FORMAT)`, { todo: opts.proofSecretTodo ?? true }, async () => {
+  // Contract rev 1.1: required for the real queue (#7) and the mock.
+  test(`[${label}] proofSecret derivation is stable across engines (PROOF_FORMAT)`, { todo: opts.proofSecretTodo ?? false }, async () => {
     const v = PROOF_VECTOR;
     const expected = crockfordEncode(new Uint8Array(createHmac('sha256', v.proofSecret).update(`${v.ticketId}|${v.sessionId}|${v.requestId}`, 'utf8').digest().subarray(0, 10)));
     assert.equal(expected.length, 16);

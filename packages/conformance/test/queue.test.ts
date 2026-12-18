@@ -9,7 +9,7 @@ if (queueModule.implementationStatus !== 'implemented') {
   test('@festiflow/queue conformance', { skip: '@festiflow/queue is still a placeholder (implementationStatus !== "implemented")' }, () => {});
 } else {
   runQueueStoreConformance('queue memory store', () => queueModule.createMemoryQueueStore());
-  runQueueConformance({ label: '@festiflow/queue', module: queueModule });
+  runQueueConformance({ label: '@festiflow/queue', module: queueModule, proofSecretTodo: false });
   const endpoint = process.env.FESTIFLOW_DYNAMODB_ENDPOINT;
   const tableName = process.env.FESTIFLOW_DYNAMODB_TABLE;
   if (endpoint && tableName) {
