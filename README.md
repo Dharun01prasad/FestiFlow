@@ -6,7 +6,10 @@ A student in the cocoa queue at an outdoor Christmas market can step away to a s
 
 A virtual ticket doesn't add service capacity. FestiFlow moves the wait somewhere warmer and helps staff spend their limited workers well. It is not a crowd-safety assessment.
 
-> **Status:** MVP2. The web guest, vendor desk and organiser cockpit run against a session-bound API with the real queue engine (memory or DynamoDB) and staffing simulation. The Expo Android guest app is built and tested at the component and protocol level. It has **not yet been verified on an Android device**, because no Android SDK is installed on the build machine. The finished venue view and demo (MVP3) are in progress.
+> **Status:** v1 release candidate, local only.
+> - **Web:** guest pass, vendor desk, organiser cockpit, and a venue view with a seeded 1,000-visitor rehearsal and a paired staffing comparison. These run against a session-bound API with the real queue engine (memory or DynamoDB) and simulation.
+> - **Guest app:** the Expo Android app is tested at the component and protocol level, but **not yet on an Android device** (no Android SDK on the build machine).
+> - **AWS:** execution is the Lambda handler in the official AWS Lambda runtime via SAM, run locally. Nothing is deployed. See [docs/known-limitations.md](docs/known-limitations.md).
 
 ## Repository layout
 
@@ -32,7 +35,9 @@ Requires Node 22.18 or later (`.nvmrc`).
 
 ```sh
 npm ci
-npm run dev        # API http://localhost:3000, web http://localhost:5173
+npm run demo       # seeded solo demo: the next cocoa ticket is C24 (see docs/demo-script.md)
+# or
+npm run dev        # empty store. API http://localhost:3000, web http://localhost:5173
 ```
 
 Open http://localhost:5173 and try it as three people. Use separate browser windows or profiles so each has its own session:
@@ -40,6 +45,8 @@ Open http://localhost:5173 and try it as three people. Use separate browser wind
 1. **Guest:** pick a stall's join code (or open `/join/winter-market-2026?stall=cocoa`) and join. The pass shows your number, ETA and whether you have time for the indoor postcard table.
 2. **Vendor:** open `/vendor` and choose the *Cocoa vendor* sample, then **Call next guest**. The guest's screen switches to *Called* with a two-minute countdown and a private one-time pass code and QR. Type or scan the code to redeem. A second redemption is refused.
 3. **Organiser:** open `/organiser` and choose the *Organiser* sample. The live queue counts update every 5 s. **Compare with live counts** shows each staffing plan's clearing time, its benefit and its downside. The rehearsal panel replays the 80-visitor carol-concert surge (synthetic, clearly labelled).
+
+4. **Venue view:** open `/venue`. The purple **Rehearsal** tab replays a seeded 1,000-visitor surge (real simulation, in a Web Worker). It has a 2D map or an isometric WebGL view, camera controls, a time scrubber and a table of the same numbers. It also shows a paired comparison that reverses between 60/20 and 40/40 demand, and a decision panel with the benefit and the downside. The green **Live** tab (organiser only) shows aggregate counts, never individual positions.
 
 A banner at the top always says what is running: local mode, the in-memory store, and any mock modules. The sample staff codes exist only in local mode.
 
@@ -80,7 +87,23 @@ sam local invoke -t infra/template.yaml CompareFunction -e infra/events/compare.
 
 This runs the same `comparePlans` function the API uses, inside the official Lambda Node.js 22 runtime container.
 
-See [AGENTS.md](AGENTS.md) for contribution rules and [docs/architecture.md](docs/architecture.md) for the design.
+```sh
+npm run aws:local   # same, plus result and a redacted Lambda request ID
+```
+
+### Benchmark
+
+`npm run bench` prints a reproducible JSON report (seeded simulation, replay packing, queue engine). Recorded numbers are in [docs/benchmark.md](docs/benchmark.md).
+
+## Documentation
+
+- [docs/setup.md](docs/setup.md): requirements, commands, environment
+- [docs/architecture.md](docs/architecture.md): design, venue view, privacy, AWS mapping
+- [docs/demo-script.md](docs/demo-script.md): the 160-second recording script
+- [docs/benchmark.md](docs/benchmark.md): method and recorded results
+- [docs/known-limitations.md](docs/known-limitations.md): what is not verified and why
+- [apps/mobile/README.md](apps/mobile/README.md): Expo guest app
+- [AGENTS.md](AGENTS.md): contribution rules
 
 ## Licence
 

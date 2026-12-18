@@ -131,6 +131,7 @@ function Cockpit({ principal }: { principal: SessionPrincipal }) {
       </section>
 
       <section className="card">
+        <p className="fine"><a href="/venue">Open the venue view</a>: 1,000-visitor replay, paired comparison and decision panel.</p>
         <h3>Rehearsal: carol concert surge <span className="source-tag source-rehearsal">SYNTHETIC</span>{mock && <span className="source-tag source-mock">MOCK MODULE</span>}</h3>
         <p className="fine">80 simultaneous synthetic visitors, no travel time, 60 s per guest per worker. Never mixed with live queues.</p>
         <label htmlFor="scenario">Demand</label>
