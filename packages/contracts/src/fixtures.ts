@@ -244,5 +244,16 @@ export const SURGE_CONFIG: SimulationConfig = {
   serviceSeconds: { [STALL.cocoa]: 60, [STALL.photos]: 60 },
 };
 
+/**
+ * Known-answer vector for PROOF_FORMAT (QueueEngineDeps.proofSecret). Computed with
+ * Node's createHmac; the conformance suite re-derives it independently.
+ */
+export const PROOF_VECTOR = {
+  proofSecret: 'festiflow-test-secret-not-for-production',
+  ticketId: 't-c25',
+  sessionId: 's-a',
+  requestId: 'req-join-1',
+} as const;
+
 /** Venue bounds in metres, for render scaling and simulation sanity checks. */
 export const VENUE_BOUNDS = { width: 60, height: 40 } as const;

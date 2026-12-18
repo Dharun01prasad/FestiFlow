@@ -4,9 +4,12 @@
  */
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { createHash } from 'node:crypto';
+import { createHash, createHmac } from 'node:crypto';
 import {
+  CROCKFORD_ALPHABET,
   LANE,
+  PROOF_VECTOR,
+  crockfordEncode,
   QUEUE_SCENARIO,
   QUEUE_SCENARIO_PROOFS,
   STALL,
@@ -45,51 +48,64 @@ export interface QueueSuiteOptions {
   makeStore?: () => QueueStore | Promise<QueueStore>;
   /** Pass false to skip the pure-function checks (e.g. when only testing a store). */
   pure?: boolean;
+  /** Whether the proofSecret test is still a todo for this module (default true). */
+  proofSecretTodo?: boolean;
 }
 
 export function runQueueStoreConformance(label: string, makeStore: () => QueueStore | Promise<QueueStore>): void {
-  const base: TicketRecord = {
-    id: 't-store-1', eventId: 'ev-store', stallId: 'cocoa', laneId: null, number: 'C1', sequence: 1, status: 'waiting',
-    joinedAt: '2026-12-19T18:00:00.000Z', calledAt: null, expiresAt: null, resolvedAt: null, version: 1, sessionId: 's-1', proofHash: 'h',
+  // Unique ids per test so the suite can run repeatedly against one persistent table (DynamoDB Local).
+  const run = `${Date.now().toString(36)}${Math.random().toString(36).slice(2, 8)}`;
+  let n = 0;
+  const fresh = () => {
+    const k = `${run}-${++n}`;
+    const record: TicketRecord = {
+      id: `t-store-${k}`, eventId: `ev-store-${k}`, stallId: 'cocoa', laneId: null, number: 'C1', sequence: 1, status: 'waiting',
+      joinedAt: '2026-12-19T18:00:00.000Z', calledAt: null, expiresAt: null, resolvedAt: null, version: 1, sessionId: `s-${k}`, proofHash: 'h',
+    };
+    return { k, base: record, ev: record.eventId, sid: record.sessionId };
   };
 
   test(`[${label}] store: create, get, list, find active`, async () => {
     const s = await makeStore();
+    const { k, base, ev, sid } = fresh();
     await s.createTicket(base);
     assert.deepEqual(await s.getTicket(base.id), base);
     assert.equal(await s.getTicket('missing'), null);
-    assert.deepEqual((await s.listStallTickets('ev-store', 'cocoa')).map((t) => t.id), [base.id]);
-    assert.equal((await s.findActiveTicket('ev-store', 's-1'))?.id, base.id);
-    assert.equal(await s.findActiveTicket('ev-store', 's-2'), null);
+    assert.deepEqual((await s.listStallTickets(ev, 'cocoa')).map((t) => t.id), [base.id]);
+    assert.equal((await s.findActiveTicket(ev, sid))?.id, base.id);
+    assert.equal(await s.findActiveTicket(ev, `${sid}-other`), null);
   });
 
   test(`[${label}] store: one active ticket per session, released on resolve`, async () => {
     const s = await makeStore();
+    const { k, base, ev, sid } = fresh();
     await s.createTicket(base);
-    await assert.rejects(s.createTicket({ ...base, id: 't-store-2', sequence: 2, number: 'C2' }), code('ALREADY_ACTIVE'));
+    await assert.rejects(s.createTicket({ ...base, id: `${base.id}-b`, sequence: 2, number: 'C2' }), code('ALREADY_ACTIVE'));
     await s.updateTicket({ ...base, status: 'cancelled', resolvedAt: '2026-12-19T18:01:00.000Z', version: 2 }, 1);
-    assert.equal(await s.findActiveTicket('ev-store', 's-1'), null);
-    await s.createTicket({ ...base, id: 't-store-2', sequence: 2, number: 'C2' });
+    assert.equal(await s.findActiveTicket(ev, sid), null);
+    await s.createTicket({ ...base, id: `${base.id}-b`, sequence: 2, number: 'C2' });
   });
 
   test(`[${label}] store: conditional update and sequences`, async () => {
     const s = await makeStore();
+    const { k, base, ev, sid } = fresh();
     await s.createTicket(base);
     await assert.rejects(s.updateTicket({ ...base, status: 'called', version: 3 }, 2), code('VERSION_CONFLICT'));
     await s.updateTicket({ ...base, status: 'called', version: 2 }, 1);
     assert.equal((await s.getTicket(base.id))?.status, 'called');
-    const a = await s.nextSequence('ev-store', 'photos');
-    const b = await s.nextSequence('ev-store', 'photos');
+    const a = await s.nextSequence(ev, 'photos');
+    const b = await s.nextSequence(ev, 'photos');
     assert.equal(a, 1);
     assert.equal(b, 2);
   });
 
   test(`[${label}] store: idempotency keeps the first result`, async () => {
     const s = await makeStore();
-    assert.equal(await s.getIdempotent('r1'), null);
-    assert.deepEqual(await s.putIdempotent('r1', { n: 1 }), { n: 1 });
-    assert.deepEqual(await s.putIdempotent('r1', { n: 2 }), { n: 1 });
-    assert.deepEqual(await s.getIdempotent('r1'), { n: 1 });
+    const { k, base, ev, sid } = fresh();
+    assert.equal(await s.getIdempotent(`r1-${k}`), null);
+    assert.deepEqual(await s.putIdempotent(`r1-${k}`, { n: 1 }), { n: 1 });
+    assert.deepEqual(await s.putIdempotent(`r1-${k}`, { n: 2 }), { n: 1 });
+    assert.deepEqual(await s.getIdempotent(`r1-${k}`), { n: 1 });
   });
 }
 
@@ -256,5 +272,23 @@ export function runQueueConformance(opts: QueueSuiteOptions): void {
     assert.equal(cocoa?.serviceSeconds, 180);
     assert.ok(counts.some((c) => c.stallId === STALL.photos));
     assert.ok(!counts.some((c) => c.stallId === STALL.postcards), 'activity stalls have no queue');
+  });
+
+  // Contract rev 1.1 (additive). Marked todo until the queue package implements proofSecret;
+  // the lead removes `todo` when that PR merges.
+  test(`[${label}] proofSecret derivation is stable across engines (PROOF_FORMAT)`, { todo: opts.proofSecretTodo ?? true }, async () => {
+    const v = PROOF_VECTOR;
+    const expected = crockfordEncode(new Uint8Array(createHmac('sha256', v.proofSecret).update(`${v.ticketId}|${v.sessionId}|${v.requestId}`, 'utf8').digest().subarray(0, 10)));
+    assert.equal(expected.length, 16);
+    assert.ok([...expected].every((c) => CROCKFORD_ALPHABET.includes(c)));
+    const store = await makeStore();
+    const event = makeWinterMarketEvent(QUEUE_SCENARIO.eventId);
+    const clock = createManualClock(QUEUE_SCENARIO.times.start);
+    const a = mod.createQueueEngine({ event, store, clock, newId: () => v.ticketId, proofSecret: v.proofSecret });
+    const r = await a.join({ requestId: v.requestId, eventId: event.id, stallId: STALL.cocoa, sessionId: v.sessionId });
+    assert.equal(r.proof, expected);
+    // A second engine (as in another process) sharing the store reproduces the same proof on retry.
+    const b = mod.createQueueEngine({ event, store, clock, newId: () => 'unused', proofSecret: v.proofSecret });
+    assert.equal((await b.join({ requestId: v.requestId, eventId: event.id, stallId: STALL.cocoa, sessionId: v.sessionId })).proof, expected);
   });
 }

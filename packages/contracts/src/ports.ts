@@ -63,9 +63,14 @@ export interface QueueStore {
 
 export interface JoinCommand { requestId: string; eventId: string; stallId: string; sessionId: string }
 export interface CallNextCommand { requestId: string; eventId: string; stallId: string; laneId: string }
-export interface RedeemCommand { requestId: string; ticketId: string; stallId: string; proof: string }
-export interface ExpireCommand { requestId: string; ticketId: string; stallId: string }
-export interface CancelCommand { requestId: string; ticketId: string; sessionId: string }
+/**
+ * expectedVersion (additive, rev 1.1): the ticket version the client last saw (if-match-version).
+ * Engines replay an identical request's receipt first, then compare expectedVersion with the
+ * record they conditionally write; a mismatch is VERSION_CONFLICT. Optional: absent means no check.
+ */
+export interface RedeemCommand { requestId: string; ticketId: string; stallId: string; proof: string; expectedVersion?: number }
+export interface ExpireCommand { requestId: string; ticketId: string; stallId: string; expectedVersion?: number }
+export interface CancelCommand { requestId: string; ticketId: string; sessionId: string; expectedVersion?: number }
 
 /**
  * Ticket lifecycle. Waiting -> Called -> Redeemed; Waiting|Called -> Cancelled; Called -> Expired.
@@ -103,6 +108,36 @@ export interface QueueEngineDeps {
   newId?: () => string;
   /** Random proof source; injectable for deterministic tests. */
   newProof?: () => string;
+  /**
+   * Additive in contract rev 1.1. Stable server-only secret (never sent to clients or logged).
+   * When set (and newProof is not), proofs are derived so a join retried in another process
+   * reproduces the same proof:
+   *   PROOF_FORMAT: HMAC-SHA256(key = proofSecret, message = `${ticketId}|${sessionId}|${requestId}`),
+   *   take the first 10 bytes (80 bits), encode as 16 Crockford base32 characters
+   *   (alphabet CROCKFORD_ALPHABET, most-significant bit first). Known-answer inputs: PROOF_VECTOR in fixtures.
+   */
+  proofSecret?: string;
+}
+
+/** Crockford base32 alphabet used for human-typable pass proofs (no I, L, O, U). */
+export const CROCKFORD_ALPHABET = '0123456789ABCDEFGHJKMNPQRSTVWXYZ';
+
+/** Encode bytes as Crockford base32, MSB first, no padding. Pure; usable in browser and Node. */
+export function crockfordEncode(bytes: Uint8Array): string {
+  let out = '';
+  let buffer = 0;
+  let bits = 0;
+  for (const b of bytes) {
+    buffer = (buffer << 8) | b;
+    bits += 8;
+    while (bits >= 5) {
+      out += CROCKFORD_ALPHABET[(buffer >>> (bits - 5)) & 31];
+      bits -= 5;
+    }
+    buffer &= (1 << bits) - 1;
+  }
+  if (bits > 0) out += CROCKFORD_ALPHABET[(buffer << (5 - bits)) & 31];
+  return out;
 }
 
 export interface EtaInput {
@@ -154,8 +189,10 @@ export interface SimulationModule {
    * Pure, deterministic staffing comparison. Same function serves live
    * snapshots and synthetic snapshots. No arrivals, no travel, demand = waiting + called.
    * Per stall: ceil(demand / workers) * serviceSeconds (0 if no demand, null if demand and no
-   * workers). Plan clearSeconds = max (null if any null). Recommend the strictly fastest plan;
-   * keep the baseline on ties (tie = true). results follow request.plans order, stalls follow
+   * workers). Plan clearSeconds = max (null if any null). Recommendation (clarified rev 1.1):
+   * among plans with the fastest finite clearSeconds, keep the baseline if it is one of them,
+   * otherwise recommend the first in request order; tie = more than one plan shares that time.
+   * Never recommend a plan that is slower than another plan. results follow request.plans order, stalls follow
    * snapshot.queues order. Envelope copied from the snapshot. BAD_REQUEST if a plan's workers
    * exceed event.trainedWorkers or the request's eventId differs from the snapshot's.
    */

@@ -8,15 +8,21 @@
     ".": "./src/index.ts"
   },
   "scripts": {
+    "dev": "node --watch src/main.ts",
+    "start": "node src/main.ts",
     "typecheck": "tsc -p tsconfig.json",
-    "test": "node --test \"test/**/*.test.ts\""
+    "test": "node --test \"test/**/*.test.ts\"",
+    "build": "node scripts/bundle.mjs"
   },
   "dependencies": {
     "@festiflow/contracts": "1.0.0",
     "@festiflow/queue": "0.1.0",
-    "@festiflow/simulation": "0.1.0"
+    "@festiflow/simulation": "0.1.0",
+    "@aws-sdk/client-dynamodb": "3.1194.0",
+    "@aws-sdk/lib-dynamodb": "3.1194.0"
   },
   "devDependencies": {
-    "@festiflow/mocks": "1.0.0"
+    "@festiflow/mocks": "1.0.0",
+    "esbuild": "0.28.2"
   }
 }

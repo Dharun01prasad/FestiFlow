@@ -1,4 +1,4 @@
-import type { Comparison, CompareRequest, JoinResult, Observation, Pass, Snapshot, Ticket } from './types.ts';
+import type { Comparison, CompareRequest, FestiEvent, JoinResult, Observation, Pass, SessionPrincipal, Snapshot, Ticket } from './types.ts';
 
 /** All routes live under /api. Path params are written {name}. */
 export const API_PREFIX = '/api';
@@ -23,7 +23,25 @@ export const ROUTES = {
   compare: { method: 'POST', path: '/events/{eventId}/compare' },
   observations: { method: 'POST', path: '/events/{eventId}/observations' },
   health: { method: 'GET', path: '/health' },
+  // --- additive in contract 1.1 (no change to worker ports) ---
+  /** Create or resume a guest session for an event. Sets an HttpOnly cookie and returns a bearer token for mobile. */
+  guestSession: { method: 'POST', path: '/sessions/guest' },
+  /** Local/demo only: exchange an isolated sample staff code for a staff session. Disabled in aws mode. */
+  staffSession: { method: 'POST', path: '/sessions/staff' },
+  /** The caller's server-bound principal. */
+  me: { method: 'GET', path: '/me' },
+  /** Public venue description (zones, stalls, lanes, walking times). */
+  event: { method: 'GET', path: '/events/{eventId}' },
+  /** Vendor desk: called tickets at the vendor's own stall (public ticket fields only). */
+  calledTickets: { method: 'GET', path: '/stalls/{stallId}/called' },
+  /** Opt-out: delete this guest's current zone observation immediately. */
+  withdrawObservations: { method: 'DELETE', path: '/events/{eventId}/observations' },
+  /** Local/demo only: advance the injected demo clock. Disabled in aws mode. */
+  demoClock: { method: 'POST', path: '/demo/clock' },
 } as const;
+
+/** Additive revision of contract v1. Worker ports are unchanged. */
+export const CONTRACT_REVISION = '1.1' as const;
 
 export type RouteName = keyof typeof ROUTES;
 
@@ -46,8 +64,40 @@ export interface RouteResponses {
   snapshot: { snapshot: Snapshot };
   compare: { comparison: Comparison };
   observations: { accepted: boolean; observation: Observation | null };
-  health: { ok: true; contractVersion: number; mode: 'local' | 'aws' };
+  health: HealthBody;
+  guestSession: SessionResponse;
+  staffSession: SessionResponse;
+  me: { principal: SessionPrincipal };
+  event: { event: FestiEvent };
+  calledTickets: { tickets: Ticket[] };
+  demoClock: { now: string; offsetSeconds: number };
+  withdrawObservations: { withdrawn: true };
 }
+
+export type RuntimeModeName = 'local-dev' | 'demo' | 'aws';
+
+export interface HealthBody {
+  ok: true;
+  contractVersion: number;
+  mode: RuntimeModeName;
+  /** Which implementations are wired. 'mock' is only possible in local-dev and must be shown in the UI. */
+  modules: { queue: 'real' | 'mock'; simulation: 'real' | 'mock' };
+  store: 'memory' | 'dynamodb';
+  /** True when the demo clock is injected (local/demo only). */
+  demoClock: boolean;
+}
+
+export interface GuestSessionBody { eventId: string }
+export interface StaffSessionBody { code: string }
+export interface DemoClockBody { advanceSeconds?: number; setIso?: string }
+export interface SessionResponse {
+  principal: SessionPrincipal;
+  /** Bearer token for clients without cookies (mobile). Web relies on the HttpOnly cookie. */
+  token: string;
+}
+
+/** Cookie carrying the session token on web. HttpOnly, SameSite=Lax. */
+export const SESSION_COOKIE = 'ff_session';
 
 /** Substitute {params} into a route path. Throws on a missing param. */
 export function buildPath(path: string, params: Record<string, string> = {}): string {

@@ -1,0 +1,85 @@
+AWSTemplateFormatVersion: '2010-09-09'
+Transform: AWS::Serverless-2016-10-31
+Description: >
+  FestiFlow API (Lambda + HTTP API + DynamoDB). Used locally with `sam local`.
+  Nothing in this repository deploys it; hosted deployment needs separate spend approval.
+
+Parameters:
+  Mode:
+    Type: String
+    Default: demo
+    AllowedValues: [demo, aws]
+  DynamoEndpoint:
+    Type: String
+    Default: ''
+    Description: DynamoDB Local endpoint for sam local (e.g. http://host.docker.internal:8000). Empty on AWS.
+
+Conditions:
+  UseLocalDynamo: !Not [!Equals [!Ref DynamoEndpoint, '']]
+
+Globals:
+  Function:
+    Runtime: nodejs22.x
+    Architectures: [x86_64]
+    MemorySize: 256
+    Timeout: 10
+    CodeUri: ../apps/api/dist
+    Environment:
+      Variables:
+        FESTIFLOW_MODE: !Ref Mode
+        FESTIFLOW_QUEUE_TABLE: festiflow-queue
+        FESTIFLOW_APP_TABLE: festiflow-app
+        FESTIFLOW_DYNAMODB_ENDPOINT: !If [UseLocalDynamo, !Ref DynamoEndpoint, !Ref AWS::NoValue]
+        NODE_OPTIONS: --enable-source-maps
+
+Resources:
+  CompareFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      Description: Pure staffing comparison (same comparePlans as POST /api/events/{id}/compare). Direct invoke.
+      Handler: api.compareHandler
+
+  ApiFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      Description: All /api routes.
+      Handler: api.handler
+      Policies:
+        - DynamoDBCrudPolicy: { TableName: !Ref QueueTable }
+        - DynamoDBCrudPolicy: { TableName: !Ref AppTable }
+      Events:
+        Api:
+          Type: HttpApi
+          Properties:
+            Path: /api/{proxy+}
+            Method: ANY
+
+  AppTable:
+    Type: AWS::DynamoDB::Table
+    Properties:
+      TableName: festiflow-app
+      BillingMode: PAY_PER_REQUEST
+      AttributeDefinitions:
+        - { AttributeName: pk, AttributeType: S }
+        - { AttributeName: sk, AttributeType: S }
+      KeySchema:
+        - { AttributeName: pk, KeyType: HASH }
+        - { AttributeName: sk, KeyType: RANGE }
+      TimeToLiveSpecification: { AttributeName: expiresAt, Enabled: true }
+
+  # Schema follows @festiflow/queue's DynamoDB store (see packages/queue/README.md).
+  QueueTable:
+    Type: AWS::DynamoDB::Table
+    Properties:
+      TableName: festiflow-queue
+      BillingMode: PAY_PER_REQUEST
+      AttributeDefinitions:
+        - { AttributeName: pk, AttributeType: S }
+        - { AttributeName: sk, AttributeType: S }
+      KeySchema:
+        - { AttributeName: pk, KeyType: HASH }
+        - { AttributeName: sk, KeyType: RANGE }
+
+Outputs:
+  ApiUrl:
+    Value: !Sub https://${ServerlessHttpApi}.execute-api.${AWS::Region}.amazonaws.com

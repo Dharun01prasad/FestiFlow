@@ -5,7 +5,8 @@
   "type": "module",
   "description": "Explicitly labelled mock queue and simulation modules for development. Owner: lead.",
   "exports": {
-    ".": "./src/index.ts"
+    ".": "./src/index.ts",
+    "./simulation": "./src/simulation.ts"
   },
   "scripts": {
     "typecheck": "tsc -p tsconfig.json"

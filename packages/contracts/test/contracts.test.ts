@@ -109,3 +109,12 @@ test('clock and placeholders', () => {
   assert.ok(!isIsoUtc('2026-12-19 18:00'));
   assert.throws(() => notImplemented('x'), (e: unknown) => e instanceof FestiError && e.code === 'NOT_IMPLEMENTED');
 });
+
+test('crockfordEncode: 10 bytes -> 16 characters, MSB first', async () => {
+  const { crockfordEncode, CROCKFORD_ALPHABET } = await import('../src/index.ts');
+  assert.equal(crockfordEncode(new Uint8Array(10)), '0000000000000000');
+  assert.equal(crockfordEncode(new Uint8Array(10).fill(255)), 'ZZZZZZZZZZZZZZZZ');
+  assert.equal(crockfordEncode(new Uint8Array([0b00001000, 0b01000000, 0, 0, 0])), '11000000');
+  assert.equal(CROCKFORD_ALPHABET.length, 32);
+  assert.ok(!/[ILOU]/.test(CROCKFORD_ALPHABET));
+});
