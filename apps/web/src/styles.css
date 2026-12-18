@@ -182,3 +182,5 @@ tr.recommended { background: var(--calm-bg); }
 .decision-actions { margin-top: 10px; }
 @media (max-width: 640px) { .tradeoff { grid-template-columns: 1fr; } }
 @media (prefers-reduced-motion: reduce) { * { scroll-behavior: auto !important; transition: none !important; animation: none !important; } }
+.seg input[type='radio'] { width: 20px; height: 20px; min-height: 0; margin: 0; padding: 0; flex: none; }
+.seg label { white-space: nowrap; }

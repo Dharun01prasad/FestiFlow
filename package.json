@@ -31,7 +31,9 @@
     "ddb:down": "docker compose -f infra/docker-compose.yml down",
     "mobile:check": "npm --prefix apps/mobile run typecheck && npm --prefix apps/mobile test",
     "mobile": "npm --prefix apps/mobile start",
-    "test:e2e:dynamo": "node scripts/e2e-dynamo.mjs"
+    "test:e2e:dynamo": "node scripts/e2e-dynamo.mjs",
+    "bench": "node scripts/bench.ts",
+    "demo": "node scripts/demo.mjs"
   },
   "devDependencies": {
     "@types/node": "22.20.8",

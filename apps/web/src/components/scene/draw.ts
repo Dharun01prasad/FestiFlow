@@ -130,10 +130,13 @@ export function drawOverlay(ctx: CanvasRenderingContext2D, s: SceneInput, clear:
   for (const z of s.event.zones) {
     const [cx, cy] = zoneCentre(z);
     const lift = s.projection === 'iso' ? isoLift(BLOCK_HEIGHT[z.kind] ?? 0) : 0;
-    const [sx, sy] = toScreen(s.projection, t, cx, cy, lift);
+    // 2D: label along the zone's top edge so visitors and markers never cover it.
+    const topY = Math.max(...z.polygon.map((p) => p[1]));
+    const [sx, sy0] = toScreen(s.projection, t, cx, s.projection === '2d' ? topY : cy, lift);
+    const sy = s.projection === '2d' ? sy0 + 12 : sy0;
     ctx.font = '600 12px system-ui, sans-serif';
     ctx.fillStyle = '#14212E';
-    ctx.fillText(z.name.replace(' (indoors)', ''), sx, sy - (z.kind === 'queue' ? 0 : 0));
+    ctx.fillText(z.name.replace(' (indoors)', ''), sx, sy);
     if (s.mode === 'live') {
       const n = s.zones.get(z.id) ?? 0;
       ctx.font = '11px system-ui, sans-serif';
@@ -148,8 +151,10 @@ export function drawOverlay(ctx: CanvasRenderingContext2D, s: SceneInput, clear:
     if (!z) continue;
     const [cx, cy] = zoneCentre(z);
     const lift = s.projection === 'iso' ? isoLift((BLOCK_HEIGHT[z.kind] ?? 0) + 2.2) : 0;
-    const [sx, sy0] = toScreen(s.projection, t, cx, cy, lift);
-    const sy = sy0 - (s.projection === 'iso' ? 0 : 26);
+    // 2D: the pin sits just outside the stall's top edge, pointing at it.
+    const topY = Math.max(...z.polygon.map((p) => p[1]));
+    const [sx, sy0] = toScreen(s.projection, t, cx, s.projection === '2d' ? topY : cy, lift);
+    const sy = s.projection === '2d' ? sy0 - 22 : sy0;
     const n = s.queues.get(stall.id) ?? 0;
     const label = `${n} waiting`;
     ctx.font = '700 13px system-ui, sans-serif';
