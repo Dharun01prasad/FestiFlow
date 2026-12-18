@@ -27,6 +27,22 @@ export function PassScreen({ baseUrl, event, onJoinAgain, onForget }: { baseUrl:
   useEffect(() => {
     if (pass && view?.terminal) { void clearProof(pass.ticket.id); setProof(null); }
   }, [pass?.ticket.id, view?.terminal]);
+  // The server stops returning a pass once it is redeemed, expired or cancelled. When the
+  // ticket we were showing disappears (after a successful poll), delete its proof and say so.
+  const shown = useRef<{ id: string; number: string } | null>(null);
+  const [ended, setEnded] = useState<string | null>(null);
+  useEffect(() => {
+    if (poll.lastOkAt === null) return;
+    const prev = shown.current;
+    if (prev && pass?.ticket.id !== prev.id) {
+      void clearProof(prev.id);
+      setProof(null);
+      setEnded(prev.number);
+      AccessibilityInfo.announceForAccessibility(`Ticket ${prev.number} is no longer active.`);
+    }
+    shown.current = pass ? { id: pass.ticket.id, number: pass.ticket.number } : null;
+    if (pass) setEnded(null);
+  }, [pass?.ticket.id, poll.lastOkAt]);
   useEffect(() => {
     if (!view?.announce || announced.current === view.announce) return;
     announced.current = view.announce;
@@ -50,7 +66,11 @@ export function PassScreen({ baseUrl, event, onJoinAgain, onForget }: { baseUrl:
         ) : poll.lastOkAt === null ? (
           <P>Loading your ticket…</P>
         ) : (
-          <Card><H>No active ticket</H><P>Scan a stall QR code to join a queue.</P><Button title="Join a queue" kind="primary" onPress={onJoinAgain} /></Card>
+          <Card tone={ended ? 'neutral' : undefined}>
+            <H>{ended ? `Ticket ${ended} is no longer active` : 'No active ticket'}</H>
+            <P testID="no-ticket">{ended ? 'It was used, expired or cancelled, and its one-time code has been deleted from this phone.' : 'Scan a stall QR code to join a queue.'}</P>
+            <Button title="Join a queue" kind="primary" onPress={onJoinAgain} />
+          </Card>
         )}
         <Button title="Forget this market" kind="danger" onPress={onForget} />
       </ScrollView>
