@@ -1,32 +1,46 @@
 # @festiflow/queue
 
-**Owner: Codex D** · branch prefix `feat/queue-` · edit only `packages/queue/src/**` and `packages/queue/test/**`.
+The MVP1 engine implements the frozen queue port with a single-process memory store.
+Share one store across handlers. Use the server clock in production. Inject a manual
+clock and deterministic ID and proof sources only in tests.
 
-Implements `QueueModule` from `@festiflow/contracts` (`packages/contracts/src/ports.ts`).
+## Restoring a pass and serving a guest
 
-## What to build
+- Bind the guest session, event and vendor stall on the server. Never take a role from the request body.
+- Use `getPass(eventId, sessionId)` on refresh. A new join while a pass is active fails with
+  `ALREADY_ACTIVE`, even at a different stall. Keep the original proof private on the guest device.
+- Assign a fresh request ID to each action. On a lost response retry the identical command
+  with the same ID. A changed command fails with `BAD_REQUEST`. An empty call also has a receipt.
+- Call the lowest waiting sequence on an open lane. Redeem using the proof strictly before
+  `expiresAt`. At the deadline, redemption fails with `EXPIRED`. Run `expire` to release the
+  lane and session. The engine has no background timer. Cancellation also releases both claims.
+- A successful redemption retried with its original ID returns the same result. A second
+  handover using a new ID fails with `INVALID_TRANSITION`. Use the request ID to avoid repeating
+  physical fulfilment after a lost response.
 
-| Export | Behaviour |
-|---|---|
-| `createQueueEngine(deps)` | Ticket lifecycle over a `QueueStore` with an injected `Clock`. Rules are in the `QueueEngine` doc comment. |
-| `createMemoryQueueStore()` | In-process store for tests. Same conditional semantics as DynamoDB. |
-| `createDynamoQueueStore(opts)` | DynamoDB store using the preinstalled `@aws-sdk/client-dynamodb` and `@aws-sdk/lib-dynamodb`. Uses conditional writes for versions, the active-session claim and sequences. Works against DynamoDB Local via `endpoint`. Table schema is up to you. Document it in this README so the lead can add it to the SAM template. |
-| `estimateWaitSeconds` | `ceil(ahead / openLanes) * serviceSeconds - elapsedInService`, never below 0. Null with no open lane. |
-| `adviseReturn` | `roam` if available ≥ there + back + buffer, `return-now` if available ≤ back + buffer, otherwise `stay`. `go-to-counter` when called. `unavailable` when the estimate is null or the ticket is resolved. |
-| `hashProof` | SHA-256 hex via `node:crypto` or WebCrypto. |
+Ticket records contain a SHA-256 hash. Production proofs are derived with HMAC-SHA-256
+from a random process key, ticket ID, session and request ID. Join receipts store the
+original public pass and command digest. Only the identical join reproduces the proof.
+Memory state and its key disappear on process exit. Use one process for this adapter.
+The DynamoDB factory throws `NOT_IMPLEMENTED` until the mobile milestone.
 
-Set `implementationStatus = 'implemented'` once `npm run test:conformance` passes for the queue suite.
+## Organiser example
 
-## Acceptance fixture
+The caller supplies a monotonic version per event. The result includes queue counts
+and the sampling time. Opt-in zone observations are a separate input.
 
-`QUEUE_SCENARIO` and `makeQueueScenarioRecords` in `packages/contracts/src/fixtures.ts`: C22 in service, C23 ahead of C24, 180 s each. Expected results are ETA 360 s with `roam` at 18:00, `return-now` at 18:03, called at 18:06 and expired at 18:08.
+```ts
+import { systemClock } from '@festiflow/contracts';
+import type { QueueEngine } from '@festiflow/contracts';
+import { queueSnapshot } from '@festiflow/queue';
 
-## Commands
-
-```sh
-npm test -w @festiflow/queue
-npm run typecheck -w @festiflow/queue
-npm run test:conformance
+export function organiserView(engine: QueueEngine, eventId: string, version: number) {
+  return queueSnapshot(engine, eventId, version, systemClock);
+}
 ```
 
-Do not add dependencies yourself. Request them from the lead in your PR.
+## Local verification
+
+From the workspace root, run `npm test -w @festiflow/queue` and `npm run test:conformance`.
+The fixed-clock C22–C25 test covers the six-minute ETA at 18:00, return at 18:03,
+call at 18:06 and precise expiry at 18:08 UTC. It uses only local fixture records.
