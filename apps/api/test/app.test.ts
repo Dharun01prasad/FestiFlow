@@ -38,3 +38,17 @@ test('demo clock offset shifts server time in local mode', async () => {
 test('normaliseProof tolerates spacing, case and ambiguous letters', () => {
   assert.equal(normaliseProof('ab0o il-12'), 'AB001112');
 });
+
+test('if-match-version reaches the engine; an identical retry replays its receipt', async () => {
+  const h = harness();
+  const g = await h.guest();
+  const v = await h.staff('demo-vendor-cocoa');
+  const j = await h.call('POST', `/api/events/${DEMO_EVENT_ID}/tickets`, { token: g, body: { stallId: 'cocoa' } });
+  const called = await h.call('POST', '/api/stalls/cocoa/next', { token: v, body: { laneId: 'cocoa-1' } });
+  const headers = { 'if-match-version': String(called.json.ticket.version) };
+  const first = await h.call('POST', `/api/tickets/${j.json.pass.ticket.id}/redeem`, { token: v, body: { proof: j.json.proof }, requestId: 'redeem-retry-1', headers });
+  assert.equal(first.status, 200);
+  const retry = await h.call('POST', `/api/tickets/${j.json.pass.ticket.id}/redeem`, { token: v, body: { proof: j.json.proof }, requestId: 'redeem-retry-1', headers });
+  assert.deepEqual(retry.json, first.json, 'lost-response retry returns the original result, not VERSION_CONFLICT');
+  assert.equal((await h.call('POST', `/api/tickets/${j.json.pass.ticket.id}/cancel`, { token: g, body: {}, headers: { 'if-match-version': 'x' } })).status, 400);
+});

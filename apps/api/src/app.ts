@@ -139,20 +139,22 @@ export function createApp(cfg: AppConfig) {
   async function engineFor(eventId: string) {
     const event = eventOf(eventId);
     const clock = await requestClock();
-    return { event, clock, engine: cfg.queue.createQueueEngine({ event, store: cfg.queueStore, clock, newProof, ...(cfg.proofSecret ? { proofSecret: cfg.proofSecret } : {}) }) };
+    return { event, clock, engine: cfg.queue.createQueueEngine({ event, store: cfg.queueStore, clock, ...(cfg.proofSecret ? { proofSecret: cfg.proofSecret } : { newProof }) }) };
   }
 
   /** Idempotency keys are scoped to the session so one client cannot replay another's result. */
   const scoped = (p: SessionPrincipal, requestId: string) => `${p.sessionId}:${requestId}`;
 
-  async function checkVersion(ctx: RouteContext, ticketId: string): Promise<void> {
-    const want = ctx.headers[IF_VERSION_HEADER];
-    if (want === undefined) return;
-    const t = await cfg.queueStore.getTicket(ticketId);
-    if (t && String(t.version) !== want) {
-      // A retry of an already-applied request is allowed through to idempotency.
-      throw new FestiError('VERSION_CONFLICT', 'Ticket changed since you last loaded it; refresh', { currentVersion: t.version });
-    }
+  /**
+   * Parse if-match-version. It is passed to the engine (expectedVersion) so the check happens
+   * after idempotent receipt replay and atomically with the write, never as a separate read here.
+   */
+  function expectedVersion(ctx: RouteContext): { expectedVersion?: number } {
+    const raw = ctx.headers[IF_VERSION_HEADER];
+    if (raw === undefined || raw === '') return {};
+    const v = Number(raw);
+    if (!Number.isSafeInteger(v) || v < 1) throw new FestiError('BAD_REQUEST', `${IF_VERSION_HEADER} must be a positive integer`);
+    return { expectedVersion: v };
   }
 
   function publicTicket(r: TicketRecord): Ticket {
@@ -233,9 +235,8 @@ export function createApp(cfg: AppConfig) {
 
     cancel: async (ctx) => {
       const p = await requireRole(ctx, 'guest');
-      await checkVersion(ctx, ctx.params.ticketId!);
       const { engine } = await engineFor(p.eventId);
-      return { body: { ticket: await engine.cancel({ requestId: scoped(p, ctx.requestId), ticketId: ctx.params.ticketId!, sessionId: p.sessionId }) } };
+      return { body: { ticket: await engine.cancel({ requestId: scoped(p, ctx.requestId), ticketId: ctx.params.ticketId!, sessionId: p.sessionId, ...expectedVersion(ctx) }) } };
     },
 
     callNext: async (ctx) => {
@@ -256,15 +257,14 @@ export function createApp(cfg: AppConfig) {
     redeem: async (ctx) => {
       const p = await requireRole(ctx, 'vendor');
       const { proof } = parseRedeemBody(ctx.body);
-      await checkVersion(ctx, ctx.params.ticketId!);
       const { engine } = await engineFor(p.eventId);
-      return { body: { ticket: await engine.redeem({ requestId: scoped(p, ctx.requestId), ticketId: ctx.params.ticketId!, stallId: p.stallId!, proof: normaliseProof(proof) }) } };
+      return { body: { ticket: await engine.redeem({ requestId: scoped(p, ctx.requestId), ticketId: ctx.params.ticketId!, stallId: p.stallId!, proof: normaliseProof(proof), ...expectedVersion(ctx) }) } };
     },
 
     expire: async (ctx) => {
       const p = await requireRole(ctx, 'vendor');
       const { engine } = await engineFor(p.eventId);
-      return { body: { ticket: await engine.expire({ requestId: scoped(p, ctx.requestId), ticketId: ctx.params.ticketId!, stallId: p.stallId! }) } };
+      return { body: { ticket: await engine.expire({ requestId: scoped(p, ctx.requestId), ticketId: ctx.params.ticketId!, stallId: p.stallId!, ...expectedVersion(ctx) }) } };
     },
 
     snapshot: async (ctx) => {

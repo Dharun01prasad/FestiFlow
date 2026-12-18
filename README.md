@@ -6,7 +6,7 @@ A student in the cocoa queue at an outdoor Christmas market can step away to a s
 
 A virtual ticket doesn't add service capacity. FestiFlow moves the wait somewhere warmer and helps staff spend their limited workers well. It is not a crowd-safety assessment.
 
-> **Status:** MVP1 (web). The guest, vendor desk and organiser cockpit run locally against a session-bound API. The Expo Android app (MVP2) and the finished venue view and demo (MVP3) are in progress.
+> **Status:** MVP1 (web). The guest, vendor desk and organiser cockpit run locally against a session-bound API, using the real queue engine and staffing simulation. The Expo Android app (MVP2) and the finished venue view and demo (MVP3) are in progress.
 
 ## Repository layout
 

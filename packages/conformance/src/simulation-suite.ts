@@ -6,6 +6,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
   PLAN_2_2,
+  PLAN_3_1 as PLAN_3_1_FIXTURE,
   REPLAY_SCENARIOS,
   STALL,
   SURGE_CONFIG,
@@ -23,6 +24,8 @@ export interface SimulationSuiteOptions {
   surge?: boolean;
   /** Upper bound for one 1,000-agent run in ms. */
   surgeBudgetMs?: number;
+  /** Mark the rev 1.1 multi-plan tie clarification as todo for this module (default false). */
+  multiTieTodo?: boolean;
 }
 
 export function runSimulationConformance(opts: SimulationSuiteOptions): void {
@@ -55,6 +58,16 @@ export function runSimulationConformance(opts: SimulationSuiteOptions): void {
     assert.equal(allCocoa.benefitSeconds, null);
     assert.equal(allCocoa.stalls.find((s) => s.stallId === STALL.photos)?.clearSeconds, null);
     assert.equal(out.recommendedPlanId, PLAN_2_2.id);
+  });
+
+  test(`[${label}] comparePlans: never recommends a slower plan when alternatives tie (rev 1.1)`, { todo: opts.multiTieTodo ?? false }, () => {
+    const req = structuredClone(REPLAY_SCENARIOS[0]!.request);
+    req.plans = [PLAN_2_2, { ...PLAN_3_1_FIXTURE }, { ...PLAN_3_1_FIXTURE, id: 'plan-3-1-copy', label: 'copy' }];
+    const out = sim.comparePlans(event, req);
+    assert.equal(out.recommendedPlanId, PLAN_3_1_FIXTURE.id, 'first fastest plan in request order');
+    assert.equal(out.tie, true);
+    const req2 = structuredClone(REPLAY_SCENARIOS[2]!.request);
+    assert.equal(sim.comparePlans(event, req2).recommendedPlanId, PLAN_2_2.id, 'baseline kept when it ties for fastest');
   });
 
   test(`[${label}] walkingSeconds: direct, multi-hop, same zone, unreachable`, () => {
