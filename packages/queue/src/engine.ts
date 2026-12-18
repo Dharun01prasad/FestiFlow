@@ -31,8 +31,8 @@ export function createQueueEngine(deps: QueueEngineDeps): QueueEngine {
     return event.lanes.filter(l => l.eventId === event.id && l.stallId === stall.id && stall.laneIds.includes(l.id));
   }
 
-  async function find(id: string): Promise<TicketRecord> {
-    const t = await store.getTicket(id);
+  async function find(tx: QueueStore, id: string): Promise<TicketRecord> {
+    const t = await tx.getTicket(id);
     if (!t || t.eventId !== event.id) throw new FestiError('NOT_FOUND', 'Unknown ticket.');
     return t;
   }
@@ -73,14 +73,19 @@ export function createQueueEngine(deps: QueueEngineDeps): QueueEngine {
     return { ticket, ahead, etaSeconds, advice, serverTime: now };
   }
 
-  async function transition(t: TicketRecord, change: Partial<Ticket>): Promise<Ticket> {
+  async function transition(tx: QueueStore, t: TicketRecord, change: Partial<Ticket>): Promise<Ticket> {
     const next = { ...t, ...change, version: t.version + 1 };
-    await store.updateTicket(next, t.version);
+    await tx.updateTicket(next, t.version);
     return publicTicket(next);
   }
 
-  function checkCalled(t: TicketRecord, stallId: string) {
-    if (t.stallId !== stallId) throw new FestiError('WRONG_STALL', 'Pass belongs to another stall.');
+  function checkVersion(t: TicketRecord, expected?: number) {
+    if (expected !== undefined && expected !== t.version) {
+      throw new FestiError('VERSION_CONFLICT', 'Ticket changed. Refresh the pass.');
+    }
+  }
+
+  function checkCalled(t: TicketRecord) {
     if (t.status !== 'called' || !t.expiresAt) {
       throw new FestiError('INVALID_TRANSITION', 'This ticket has no outstanding call.');
     }
@@ -88,7 +93,7 @@ export function createQueueEngine(deps: QueueEngineDeps): QueueEngine {
   }
 
   function proofFor(id: string, sessionId: string, requestId: string) {
-    if (!newProof) return issueProof(id, sessionId, requestId);
+    if (!newProof) return issueProof(id, sessionId, requestId, deps.proofSecret);
     const fixtures = fixtureProofs.get(store) ?? new Map<string, string>();
     fixtureProofs.set(store, fixtures);
     if (!fixtures.has(id)) fixtures.set(id, newProof());
@@ -98,16 +103,16 @@ export function createQueueEngine(deps: QueueEngineDeps): QueueEngine {
   return {
     async join(command) {
       const { sessionId, requestId } = command;
-      const joined = await request(store, event.id, 'join', command, async cmd => {
+      const joined = await request(store, event.id, 'join', command, async (cmd, tx) => {
         checkEvent(cmd.eventId);
         const stall = queue(cmd.stallId);
-        if (await store.findActiveTicket(event.id, sessionId)) {
+        if (await tx.findActiveTicket(event.id, sessionId)) {
           throw new FestiError('ALREADY_ACTIVE', 'Restore your current pass before joining another queue.');
         }
         const id = newId();
         const proofHash = await hashProof(proofFor(id, sessionId, requestId));
-        const sequence = await store.nextSequence(event.id, stall.id);
-        const tickets = await store.listStallTickets(event.id, stall.id);
+        const sequence = await tx.nextSequence(event.id, stall.id);
+        const tickets = await tx.listStallTickets(event.id, stall.id);
         const joinedAt = clock.now().toISOString();
         const t: TicketRecord = {
           id, sessionId, eventId: event.id, stallId: stall.id, laneId: null, proofHash,
@@ -115,10 +120,14 @@ export function createQueueEngine(deps: QueueEngineDeps): QueueEngine {
           joinedAt, calledAt: null, expiresAt: null, resolvedAt: null, version: 1,
         };
         const result = pass(t, tickets, joinedAt);
-        await store.createTicket(t);
-        return result;
+        await tx.createTicket(t);
+        return { pass: result, proofHash };
       });
-      return { pass: joined, proof: proofFor(joined.ticket.id, sessionId, requestId) };
+      const proof = proofFor(joined.pass.ticket.id, sessionId, requestId);
+      if (await hashProof(proof) !== joined.proofHash) {
+        throw new FestiError('INTERNAL', 'Cannot reproduce the original pass. Check server proof configuration.');
+      }
+      return { pass: joined.pass, proof };
     },
 
     getPass(eventId, sessionId) {
@@ -132,29 +141,31 @@ export function createQueueEngine(deps: QueueEngineDeps): QueueEngine {
     },
 
     callNext(command) {
-      return request(store, event.id, 'call', command, async cmd => {
+      return request(store, event.id, 'call', command, async (cmd, tx) => {
         checkEvent(cmd.eventId);
         const stall = queue(cmd.stallId);
         const lane = lanesFor(stall).find(l => l.id === cmd.laneId);
         if (!lane) throw new FestiError('WRONG_STALL', 'Lane does not belong to this stall.');
         if (!lane.open) throw new FestiError('BAD_REQUEST', 'Lane is closed.');
-        const tickets = await store.listStallTickets(event.id, stall.id);
+        const tickets = await tx.listStallTickets(event.id, stall.id);
         if (tickets.some(t => t.status === 'called' && t.laneId === lane.id)) {
           throw new FestiError('LANE_BUSY', 'Resolve the outstanding call first.');
         }
         const next = tickets.find(t => t.status === 'waiting');
         if (!next) return null;
         const calledAt = clock.now().toISOString();
-        return transition(next, {
+        return transition(tx, next, {
           status: 'called', laneId: lane.id, calledAt, expiresAt: addSeconds(calledAt, event.callWindowSeconds),
         });
       });
     },
 
     redeem(command) {
-      return request(store, event.id, 'redeem', command, async cmd => {
-        const t = await find(cmd.ticketId);
-        const deadline = checkCalled(t, cmd.stallId);
+      return request(store, event.id, 'redeem', command, async (cmd, tx) => {
+        const t = await find(tx, cmd.ticketId);
+        if (t.stallId !== cmd.stallId) throw new FestiError('WRONG_STALL', 'Pass belongs to another stall.');
+        checkVersion(t, cmd.expectedVersion);
+        const deadline = checkCalled(t);
         const supplied = Buffer.from(await hashProof(cmd.proof), 'hex');
         const expected = Buffer.from(t.proofHash, 'hex');
         const now = clock.now();
@@ -162,28 +173,31 @@ export function createQueueEngine(deps: QueueEngineDeps): QueueEngine {
         if (expected.length !== supplied.length || !timingSafeEqual(expected, supplied)) {
           throw new FestiError('INVALID_PROOF', 'Invalid redemption proof.');
         }
-        return transition(t, { status: 'redeemed', resolvedAt: now.toISOString() });
+        return transition(tx, t, { status: 'redeemed', resolvedAt: now.toISOString() });
       });
     },
 
     expire(command) {
-      return request(store, event.id, 'expire', command, async cmd => {
-        const t = await find(cmd.ticketId);
-        const deadline = checkCalled(t, cmd.stallId);
+      return request(store, event.id, 'expire', command, async (cmd, tx) => {
+        const t = await find(tx, cmd.ticketId);
+        if (t.stallId !== cmd.stallId) throw new FestiError('WRONG_STALL', 'Pass belongs to another stall.');
+        checkVersion(t, cmd.expectedVersion);
+        const deadline = checkCalled(t);
         const now = clock.now();
         if (now.getTime() < deadline) throw new FestiError('INVALID_TRANSITION', 'Call window is still open.');
-        return transition(t, { status: 'expired', resolvedAt: now.toISOString() });
+        return transition(tx, t, { status: 'expired', resolvedAt: now.toISOString() });
       });
     },
 
     cancel(command) {
-      return request(store, event.id, 'cancel', command, async cmd => {
-        const t = await find(cmd.ticketId);
+      return request(store, event.id, 'cancel', command, async (cmd, tx) => {
+        const t = await find(tx, cmd.ticketId);
         if (t.sessionId !== cmd.sessionId) throw new FestiError('FORBIDDEN', 'This pass belongs to another session.');
+        checkVersion(t, cmd.expectedVersion);
         if (t.status !== 'waiting' && t.status !== 'called') {
           throw new FestiError('INVALID_TRANSITION', 'Ticket already resolved.');
         }
-        return transition(t, { status: 'cancelled', resolvedAt: clock.now().toISOString() });
+        return transition(tx, t, { status: 'cancelled', resolvedAt: clock.now().toISOString() });
       });
     },
 

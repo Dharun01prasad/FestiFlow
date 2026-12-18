@@ -1,8 +1,8 @@
 # @festiflow/queue
 
-The MVP1 engine implements the frozen queue port with a single-process memory store.
-Share one store across handlers. Use the server clock in production. Inject a manual
-clock and deterministic ID and proof sources only in tests.
+Use `createMemoryQueueStore()` in one process or `createDynamoQueueStore(options)` across
+processes. Both implement the frozen queue port. Use the server clock in production.
+Inject a manual clock and deterministic ID and proof sources only in tests.
 
 ## Restoring a pass and serving a guest
 
@@ -18,11 +18,53 @@ clock and deterministic ID and proof sources only in tests.
   handover using a new ID fails with `INVALID_TRANSITION`. Use the request ID to avoid repeating
   physical fulfilment after a lost response.
 
-Ticket records contain a SHA-256 hash. Production proofs are derived with HMAC-SHA-256
-from a random process key, ticket ID, session and request ID. Join receipts store the
-original public pass and command digest. Only the identical join reproduces the proof.
-Memory state and its key disappear on process exit. Use one process for this adapter.
-The DynamoDB factory throws `NOT_IMPLEMENTED` until the mobile milestone.
+Supply the last observed ticket version as `expectedVersion` on cancel, redeem and expire.
+Identical retries replay their receipt first. A fresh stale action fails with
+`VERSION_CONFLICT`. Refresh before issuing a new action. If connectivity fails, keep
+the original request ID and retry once connected. A timeout cannot confirm a handover.
+
+## DynamoDB integration
+
+Use a table with string partition key `pk`, string sort key `sk` and no secondary index.
+Composite components use JSON arrays to avoid delimiter collisions. Digests are SHA-256.
+
+| Partition | Sort key | Content |
+| --- | --- | --- |
+| ticket#ID | item | Private ticket and revision |
+| stall#[event, stall] | seq# followed by 16 zero-padded digits | Ordered copy, revision |
+| stall#[event, stall] | counter | Last issued sequence |
+| stall#[event, stall] | lane#ID | Outstanding call claim |
+| active#[event, session digest] | item | Active ticket for refresh |
+| receipt#request digest | item | Command digest and original result or rejection |
+
+The engine conditionally writes the ticket, ordered copy, relevant claims, sequence
+and receipt in one transaction. Independent clients refetch and recompute after
+contention, up to eight attempts with jitter. The standalone sequence allocator
+uses atomic ADD. Stall reads use paged, strongly consistent queries over the
+stall history. Counts across stalls are sampled independently. The store has no
+automatic history pruning. Keep the table server-only and out of logs.
+
+Configure the same `FESTIFLOW_PROOF_SECRET` (at least 32 random characters) on every
+API process. Never inject `newProof` in this mode. With the stable secret the engine
+implements contract rev 1.1, deriving a 16-character Crockford proof from the first
+80 bits of HMAC-SHA256 over `ticketId|sessionId|requestId`. Records and receipts
+contain the proof digest only. A lost join response can be recovered by replaying
+the identical command. A mismatched key fails closed. Without a secret, proof
+recovery is process-local. Do not rotate the key during an event.
+
+### Local checks
+
+Use the lead's `npm run ddb:up` or an isolated DynamoDB Local container.
+Set `FESTIFLOW_DYNAMODB_ENDPOINT` to its loopback URL (normally
+`http://127.0.0.1:8000`). Run `node --test packages/queue/test/local.ts` from the root.
+This suite creates and removes only its own randomly named local tables, runs the
+shared behaviour and store checks, and exercises independent clients.
+
+For the shared store checks set `FESTIFLOW_DYNAMODB_TABLE=festiflow-queue`.
+The API uses `FESTIFLOW_QUEUE_TABLE=festiflow-queue` and
+`FESTIFLOW_APP_TABLE=festiflow-app` instead. Use `AWS_REGION=us-east-1` locally.
+The adapter uses dummy credentials with a local endpoint. Never omit the local
+endpoint in a test.
 
 ## Organiser example
 
