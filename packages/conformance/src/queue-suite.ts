@@ -4,9 +4,12 @@
  */
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { createHash } from 'node:crypto';
+import { createHash, createHmac } from 'node:crypto';
 import {
+  CROCKFORD_ALPHABET,
   LANE,
+  PROOF_VECTOR,
+  crockfordEncode,
   QUEUE_SCENARIO,
   QUEUE_SCENARIO_PROOFS,
   STALL,
@@ -45,6 +48,8 @@ export interface QueueSuiteOptions {
   makeStore?: () => QueueStore | Promise<QueueStore>;
   /** Pass false to skip the pure-function checks (e.g. when only testing a store). */
   pure?: boolean;
+  /** Whether the proofSecret test is still a todo for this module (default true). */
+  proofSecretTodo?: boolean;
 }
 
 export function runQueueStoreConformance(label: string, makeStore: () => QueueStore | Promise<QueueStore>): void {
@@ -267,5 +272,23 @@ export function runQueueConformance(opts: QueueSuiteOptions): void {
     assert.equal(cocoa?.serviceSeconds, 180);
     assert.ok(counts.some((c) => c.stallId === STALL.photos));
     assert.ok(!counts.some((c) => c.stallId === STALL.postcards), 'activity stalls have no queue');
+  });
+
+  // Contract rev 1.1 (additive). Marked todo until the queue package implements proofSecret;
+  // the lead removes `todo` when that PR merges.
+  test(`[${label}] proofSecret derivation is stable across engines (PROOF_FORMAT)`, { todo: opts.proofSecretTodo ?? true }, async () => {
+    const v = PROOF_VECTOR;
+    const expected = crockfordEncode(new Uint8Array(createHmac('sha256', v.proofSecret).update(`${v.ticketId}|${v.sessionId}|${v.requestId}`, 'utf8').digest().subarray(0, 10)));
+    assert.equal(expected.length, 16);
+    assert.ok([...expected].every((c) => CROCKFORD_ALPHABET.includes(c)));
+    const store = await makeStore();
+    const event = makeWinterMarketEvent(QUEUE_SCENARIO.eventId);
+    const clock = createManualClock(QUEUE_SCENARIO.times.start);
+    const a = mod.createQueueEngine({ event, store, clock, newId: () => v.ticketId, proofSecret: v.proofSecret });
+    const r = await a.join({ requestId: v.requestId, eventId: event.id, stallId: STALL.cocoa, sessionId: v.sessionId });
+    assert.equal(r.proof, expected);
+    // A second engine (as in another process) sharing the store reproduces the same proof on retry.
+    const b = mod.createQueueEngine({ event, store, clock, newId: () => 'unused', proofSecret: v.proofSecret });
+    assert.equal((await b.join({ requestId: v.requestId, eventId: event.id, stallId: STALL.cocoa, sessionId: v.sessionId })).proof, expected);
   });
 }

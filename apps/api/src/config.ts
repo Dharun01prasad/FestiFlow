@@ -5,6 +5,7 @@
  * FESTIFLOW_DYNAMODB_ENDPOINT  e.g. http://localhost:8000 for DynamoDB Local (omit on AWS)
  * FESTIFLOW_QUEUE_TABLE    queue tickets table (QueueStore, schema owned by @festiflow/queue)
  * FESTIFLOW_APP_TABLE      sessions / observations / demo clock table (pk, sk, expiresAt TTL)
+ * FESTIFLOW_PROOF_SECRET   stable server-only proof secret (>= 32 chars) for multi-process runs
  *
  * Without DynamoDB settings the stores are in-memory, which is only valid for a
  * single local process (the default `npm run dev` server).
@@ -61,5 +62,7 @@ export async function configFromEnv(env: Env = process.env): Promise<AppConfig> 
     queueStore = queue.createMemoryQueueStore();
     kv = createMemoryKv();
   }
-  return { mode, queue, simulation, moduleKinds: kinds, queueStore, kv, secureCookies: mode === 'aws' };
+  const proofSecret = env.FESTIFLOW_PROOF_SECRET;
+  if (proofSecret !== undefined && proofSecret.length < 32) throw new Error('FESTIFLOW_PROOF_SECRET must be at least 32 characters');
+  return { mode, queue, simulation, moduleKinds: kinds, queueStore, kv, secureCookies: mode === 'aws', ...(proofSecret ? { proofSecret } : {}) };
 }

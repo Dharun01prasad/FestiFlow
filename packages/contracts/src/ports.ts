@@ -103,6 +103,36 @@ export interface QueueEngineDeps {
   newId?: () => string;
   /** Random proof source; injectable for deterministic tests. */
   newProof?: () => string;
+  /**
+   * Additive in contract rev 1.1. Stable server-only secret (never sent to clients or logged).
+   * When set (and newProof is not), proofs are derived so a join retried in another process
+   * reproduces the same proof:
+   *   PROOF_FORMAT: HMAC-SHA256(key = proofSecret, message = `${ticketId}|${sessionId}|${requestId}`),
+   *   take the first 10 bytes (80 bits), encode as 16 Crockford base32 characters
+   *   (alphabet CROCKFORD_ALPHABET, most-significant bit first). Known-answer inputs: PROOF_VECTOR in fixtures.
+   */
+  proofSecret?: string;
+}
+
+/** Crockford base32 alphabet used for human-typable pass proofs (no I, L, O, U). */
+export const CROCKFORD_ALPHABET = '0123456789ABCDEFGHJKMNPQRSTVWXYZ';
+
+/** Encode bytes as Crockford base32, MSB first, no padding. Pure; usable in browser and Node. */
+export function crockfordEncode(bytes: Uint8Array): string {
+  let out = '';
+  let buffer = 0;
+  let bits = 0;
+  for (const b of bytes) {
+    buffer = (buffer << 8) | b;
+    bits += 8;
+    while (bits >= 5) {
+      out += CROCKFORD_ALPHABET[(buffer >>> (bits - 5)) & 31];
+      bits -= 5;
+    }
+    buffer &= (1 << bits) - 1;
+  }
+  if (bits > 0) out += CROCKFORD_ALPHABET[(buffer << (5 - bits)) & 31];
+  return out;
 }
 
 export interface EtaInput {

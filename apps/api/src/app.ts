@@ -10,6 +10,7 @@ import {
   IF_VERSION_HEADER,
   OBSERVATION_TTL_SECONDS,
   SESSION_COOKIE,
+  crockfordEncode,
   makeWinterMarketEvent,
   parseCallNextBody,
   parseCompareBody,
@@ -60,16 +61,15 @@ export interface AppConfig {
   baseClock?: Clock;
   /** Proof generator injected into the engine. Default: 16 Crockford base32 characters. */
   newProof?: () => string;
+  /** Stable server-only proof secret (contract rev 1.1). Passed to the engine; never logged. */
+  proofSecret?: string;
   /** Mark cookies Secure (true behind HTTPS). */
   secureCookies?: boolean;
 }
 
-const CROCKFORD = '0123456789ABCDEFGHJKMNPQRSTVWXYZ';
-export function crockfordProof(len = 16): string {
-  const bytes = randomBytes(len);
-  let s = '';
-  for (let i = 0; i < len; i++) s += CROCKFORD[bytes[i]! & 31];
-  return s;
+/** 16 Crockford base32 characters (80 random bits). */
+export function crockfordProof(): string {
+  return crockfordEncode(randomBytes(10));
 }
 
 /** Normalise typed proofs: uppercase, strip spaces/dashes, map ambiguous letters. */
@@ -139,7 +139,7 @@ export function createApp(cfg: AppConfig) {
   async function engineFor(eventId: string) {
     const event = eventOf(eventId);
     const clock = await requestClock();
-    return { event, clock, engine: cfg.queue.createQueueEngine({ event, store: cfg.queueStore, clock, newProof }) };
+    return { event, clock, engine: cfg.queue.createQueueEngine({ event, store: cfg.queueStore, clock, newProof, ...(cfg.proofSecret ? { proofSecret: cfg.proofSecret } : {}) }) };
   }
 
   /** Idempotency keys are scoped to the session so one client cannot replay another's result. */
