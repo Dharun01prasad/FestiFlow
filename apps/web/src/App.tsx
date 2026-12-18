@@ -1,25 +1,36 @@
-import { CONTRACT_VERSION, VENUE_BOUNDS, makeWinterMarketEvent } from '@festiflow/contracts';
-import { polygonPoints } from './venue.ts';
+import { DEMO_EVENT_ID } from '@festiflow/contracts';
+import { navigate, useLocation } from './lib/router.ts';
+import { ModeBanner } from './components/ModeBanner.tsx';
+import { Home } from './pages/Home.tsx';
+import { Join } from './pages/Join.tsx';
+import { Pass } from './pages/Pass.tsx';
+import { Vendor } from './pages/Vendor.tsx';
+import { Organiser } from './pages/Organiser.tsx';
 
-/** Foundation shell. MVP1 replaces this with the guest, vendor and organiser views. */
 export function App() {
-  const event = makeWinterMarketEvent();
+  const { path, search } = useLocation();
+  const join = /^\/join\/([A-Za-z0-9_-]+)\/?$/.exec(path);
+  let page;
+  if (join) page = <Join eventId={join[1]!} stallId={search.get('stall')} />;
+  else if (path === '/pass') page = <Pass />;
+  else if (path === '/vendor') page = <Vendor />;
+  else if (path === '/organiser') page = <Organiser />;
+  else if (path === '/' || path === '') page = <Home />;
+  else page = <section className="card"><h2>Page not found</h2><button onClick={() => navigate('/')}>Home</button></section>;
+  const wide = path === '/organiser';
   return (
-    <main style={{ fontFamily: 'system-ui, sans-serif', maxWidth: 720, margin: '0 auto', padding: 16 }}>
-      <h1>FestiFlow</h1>
-      <p>
-        Foundation build · contract v{CONTRACT_VERSION} · <strong>fixture venue, not live data</strong>
-      </p>
-      <svg viewBox={`0 0 ${VENUE_BOUNDS.width} ${VENUE_BOUNDS.height}`} role="img" aria-label={`Map of ${event.name}`} style={{ width: '100%', background: '#eef3f8' }}>
-        {event.zones.map((z) => (
-          <polygon key={z.id} points={polygonPoints(z.polygon, VENUE_BOUNDS.height)} fill={z.sheltered ? '#cfe8d6' : z.kind === 'path' ? '#f7f7f7' : '#dbe6f3'} stroke="#456" strokeWidth={0.2} />
-        ))}
-      </svg>
-      <ul>
-        {event.zones.map((z) => (
-          <li key={z.id}>{z.name}{z.sheltered ? ' (sheltered)' : ''}</li>
-        ))}
-      </ul>
-    </main>
+    <>
+      <a className="skip" href="#main">Skip to content</a>
+      <header className="top">
+        <a href="/" onClick={(e) => { e.preventDefault(); navigate('/'); }} className="brand">❄ FestiFlow</a>
+        <nav aria-label="Main">
+          <a href="/pass" onClick={(e) => { e.preventDefault(); navigate('/pass'); }}>My pass</a>
+          <a href="/vendor" onClick={(e) => { e.preventDefault(); navigate('/vendor'); }}>Vendor</a>
+          <a href="/organiser" onClick={(e) => { e.preventDefault(); navigate('/organiser'); }}>Organiser</a>
+        </nav>
+      </header>
+      <ModeBanner />
+      <main id="main" className={wide ? 'wide' : 'narrow'} data-event={DEMO_EVENT_ID}>{page}</main>
+    </>
   );
 }

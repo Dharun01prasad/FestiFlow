@@ -1,0 +1,48 @@
+{
+  "eventId": "winter-market-2026",
+  "snapshot": {
+    "eventId": "winter-market-2026",
+    "version": 101,
+    "source": "rehearsal",
+    "seed": 2026,
+    "sampledAt": "2026-12-19T19:30:00.000Z",
+    "queues": [
+      {
+        "stallId": "cocoa",
+        "waiting": 60,
+        "called": 0,
+        "servingWorkers": 2,
+        "serviceSeconds": 60,
+        "serviceSecondsSource": "assumed"
+      },
+      {
+        "stallId": "photos",
+        "waiting": 20,
+        "called": 0,
+        "servingWorkers": 2,
+        "serviceSeconds": 60,
+        "serviceSecondsSource": "assumed"
+      }
+    ],
+    "zones": []
+  },
+  "baselinePlanId": "plan-2-2",
+  "plans": [
+    {
+      "id": "plan-2-2",
+      "label": "2 cocoa + 2 photos",
+      "workers": {
+        "cocoa": 2,
+        "photos": 2
+      }
+    },
+    {
+      "id": "plan-3-1",
+      "label": "3 cocoa + 1 photos",
+      "workers": {
+        "cocoa": 3,
+        "photos": 1
+      }
+    }
+  ]
+}

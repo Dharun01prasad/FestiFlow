@@ -24,11 +24,13 @@
     "test": "npm run test --workspaces --if-present",
     "build": "npm run build --workspaces --if-present",
     "test:conformance": "npm run test -w @festiflow/conformance",
-    "dev": "npm run dev -w @festiflow/web",
-    "check:ownership": "node scripts/check-ownership.mjs"
+    "dev": "node scripts/dev.mjs",
+    "check:ownership": "node scripts/check-ownership.mjs",
+    "test:e2e": "playwright test -c e2e/playwright.config.ts"
   },
   "devDependencies": {
     "@types/node": "22.20.8",
-    "typescript": "5.9.3"
+    "typescript": "5.9.3",
+    "@playwright/test": "1.66.1"
   }
 }

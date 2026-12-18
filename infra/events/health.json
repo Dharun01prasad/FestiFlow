@@ -1,0 +1,13 @@
+{
+  "version": "2.0",
+  "rawPath": "/api/health",
+  "requestContext": {
+    "http": {
+      "method": "GET"
+    }
+  },
+  "headers": {
+    "x-request-id": "sam-local-health-0001"
+  },
+  "body": null
+}

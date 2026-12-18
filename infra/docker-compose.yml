@@ -1,0 +1,13 @@
+# DynamoDB Local for multi-process local runs (sam local, two API processes).
+# Data persists in a named Docker volume. Free, no AWS account needed.
+services:
+  dynamodb-local:
+    image: amazon/dynamodb-local:2.6.1
+    command: -jar DynamoDBLocal.jar -sharedDb -dbPath /home/dynamodblocal/data
+    ports:
+      - '127.0.0.1:8000:8000'
+    volumes:
+      - festiflow-ddb:/home/dynamodblocal/data
+    user: root
+volumes:
+  festiflow-ddb:

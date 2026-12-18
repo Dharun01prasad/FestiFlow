@@ -7,7 +7,10 @@ import type {
   ApiErrorBody,
   CallNextBody,
   CompareBody,
+  DemoClockBody,
   ErrorCode,
+  GuestSessionBody,
+  StaffSessionBody,
   JoinQueueBody,
   ObservationBody,
   RedeemBody,
@@ -106,6 +109,13 @@ export function createClient(options: ClientOptions) {
     snapshot: (eventId: string) => call('snapshot', { eventId }),
     compare: (eventId: string, body: CompareBody, requestId?: string) => call('compare', { eventId }, body, requestId),
     observe: (eventId: string, body: ObservationBody, requestId?: string) => call('observations', { eventId }, body, requestId),
+    withdrawObservations: (eventId: string) => call('withdrawObservations', { eventId }),
+    guestSession: (body: GuestSessionBody) => call('guestSession', {}, body),
+    staffSession: (body: StaffSessionBody & { eventId?: string }) => call('staffSession', {}, body),
+    me: () => call('me', {}),
+    event: (eventId: string) => call('event', { eventId }),
+    calledTickets: (stallId: string) => call('calledTickets', { stallId }),
+    demoClock: (body: DemoClockBody) => call('demoClock', {}, body),
   };
 }
 
