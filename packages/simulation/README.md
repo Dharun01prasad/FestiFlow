@@ -20,7 +20,7 @@ const snapshot = run.frames[24]!.snapshot; // 120 s, rehearsal only
 comparePlans(event, { ...request, snapshot });
 ```
 
-For live comparisons supply the server snapshot unchanged. The estimate starts at `sampledAt`, with waiting and called people present, no subsequent arrivals or travel, and each proposed worker immediately free. Clearance in seconds is `ceil(demand / workers) * serviceSeconds`. A proposal at a closed counter assumes it reopens. No demand clears at zero. Positive demand without workers gives null clearance and an infeasibility warning. A null benefit means at least one plan cannot clear. Ties retain the baseline. Staff decide whether to act.
+For live comparisons supply the server snapshot unchanged. The estimate starts at `sampledAt`, with waiting and called people present, no subsequent arrivals or travel, and each proposed worker immediately free. Clearance in seconds is `ceil(demand / workers) * serviceSeconds`. A proposal at a closed counter assumes it reopens. No demand clears at zero. Positive demand without workers gives null clearance and an infeasibility warning. A null benefit means at least one plan cannot clear. Among the fastest finite plans, prefer the baseline if present, otherwise the first in request order. If all plans are infeasible the baseline ID remains with no finite tie. Staff decide whether to act.
 
 | Synthetic cocoa / photos | 2+2 clearance | 3+1 clearance | Decision |
 | --- | ---: | ---: | --- |
@@ -37,6 +37,37 @@ These fixtures assume 60 s per guest. The results estimate clearance, with no me
 - `walkingSeconds(event, from, to)` uses directed shortest paths in seconds. `outingFits(event, from, activity, available, duration)` checks both walks, time at the activity (default zero) and the event return buffer. Missing routes or unknown ETA suppress the outing.
 - The seeded rehearsal releases guests together from the stage. Each independently chooses a stall with equal probability. Walking follows configured edges between zone centres. Postcards take 60 s without a queue. Queue service uses each configured constant pace. Completed agents are marked leaving. A disconnected destination leaves the visitor at the stage. Frames require a whole number of ticks and at most five million sampled states.
 - `snapshotFromFrame` exports counts only. Synthetic agents never enter live queues. Zone counts are illustrative and cannot establish crowd safety.
+
+## Mobile helpers
+
+```ts
+import { makeWinterMarketEvent } from '@festiflow/contracts';
+import { estimateCall, selectActivity, zoneForReading } from '@festiflow/simulation';
+
+const event = makeWinterMarketEvent();
+const now = '2026-12-19T18:00:00.000Z'; // use server time in the app
+const estimate = estimateCall({
+  ahead: 2, openLanes: 1, serviceSeconds: 180,
+  elapsedInServiceSeconds: 0, completedServiceSeconds: [],
+}); // 360 s available, assumed pace
+const waiting = {
+  stallId: 'cocoa', etaSeconds: estimate.etaSeconds, sampledAt: now,
+  now, failedPolls: 0, paused: false, activitySeconds: 60,
+};
+selectActivity(event, waiting); // roam, 120 + 60 + 120 + 60 = 360 s, no location
+selectActivity(event, { ...waiting, etaSeconds: 180 }); // return-now
+
+// Synthetic example of a foreground, opted-in reading already converted to venue metres.
+const zoneId = zoneForReading(event, { x: 16, y: 5, accuracyMetres: 2, observedAt: now }, now);
+const observations = zoneId ? [{ eventId: event.id, zoneId, observedAt: now }] : [];
+selectActivity(event, { ...waiting, observations });
+```
+
+Use the waiting pass's server ETA and server time when available. The helper subtracts the sample age once. For a local estimate, `ahead` includes people in service. `estimateCall` uses the contract's whole batches across open lanes and deducts elapsed service up to one service period. A paused queue or no lanes yields null. Called and resolved tickets follow the server pass directly.
+
+The shortest configured outing wins, with stall order breaking ties. Omit `observations` on opt-out to use the queue as the starting point and allow for the return from the activity. With opt-in, pass only one guest's current observations. Unknown or conflicting zones suppress advice. Two failed polls, paused service, future timestamps or data aged 60 s or more also suppress advice. A null zone means do not submit an observation.
+
+Only call the zone helper with explicit opt-in while visible. The app owns permissions, coordinate conversion and stopping on exit or opt-out. The accuracy disk must fit strictly within one venue zone. An edge touch, overlapping match, invalid reading or accuracy over 50 m returns null. The function retains nothing. Keep coordinates off the network.
 
 ## Checks
 

@@ -61,7 +61,8 @@ export function comparePlans(event: FestiEvent, request: CompareRequest): Compar
       }
     });
   }
-  const tie = results.some(r => r !== best && r.clearSeconds === best.clearSeconds);
+  // Strict improvements above preserve the baseline or the first fastest alternative.
+  const tie = best.clearSeconds !== null && results.some(r => r !== best && r.clearSeconds === best.clearSeconds);
   return { eventId, version, source, seed, sampledAt, baselinePlanId, tie,
-    recommendedPlanId: tie ? baselinePlanId : best.planId, results, assumptions };
+    recommendedPlanId: best.planId, results, assumptions };
 }
