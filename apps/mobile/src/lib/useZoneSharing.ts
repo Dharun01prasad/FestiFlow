@@ -7,7 +7,7 @@ import { useEffect, useRef, useState } from 'react';
 import * as Location from 'expo-location';
 import { locateZone } from '@festiflow/client';
 import type { FestiEvent } from '@festiflow/contracts';
-import { clientFor } from './api';
+import { clientFor, serverNow } from './api';
 import { getZoneOptIn, setZoneOptIn } from './storage';
 import { useForeground } from './useForeground';
 
@@ -19,7 +19,7 @@ export type ZoneStatus =
   | { kind: 'sharing'; zoneName: string | null; note: string | null };
 
 const RESEND_MS = 30_000;
-const REASON_TEXT = { inaccurate: 'Location too imprecise; nothing sent.', stale: 'Reading too old; nothing sent.', outside: 'You are outside the market area; nothing sent.', 'no-anchor': '' } as const;
+const REASON_TEXT = { inaccurate: 'Location too imprecise; nothing sent.', stale: 'Reading too old; nothing sent.', outside: 'You are outside the market area; nothing sent.', boundary: 'Near a zone edge; nothing sent until it is clear.', 'no-anchor': '' } as const;
 
 export function useZoneSharing(baseUrl: string, event: FestiEvent | null) {
   const fg = useForeground();
@@ -41,7 +41,8 @@ export function useZoneSharing(baseUrl: string, event: FestiEvent | null) {
       const perm = await Location.requestForegroundPermissionsAsync();
       if (cancelled) return;
       if (perm.status !== 'granted') { setStatus({ kind: 'denied' }); return; }
-      sub = await Location.watchPositionAsync({ accuracy: Location.Accuracy.Balanced, timeInterval: 15_000, distanceInterval: 5 }, (loc) => {
+      sub = await Location.watchPositionAsync({ accuracy: Location.Accuracy.High, timeInterval: 15_000, distanceInterval: 5 }, (loc) => {
+        if (cancelled) return;
         const now = Date.now();
         const r = locateZone(event, { latitude: loc.coords.latitude, longitude: loc.coords.longitude, accuracy: loc.coords.accuracy, timestamp: loc.timestamp }, now);
         if (r.zoneId === null) { setStatus({ kind: 'sharing', zoneName: null, note: REASON_TEXT[r.reason] || null }); return; }
@@ -50,7 +51,9 @@ export function useZoneSharing(baseUrl: string, event: FestiEvent | null) {
         const prev = last.current;
         if (prev && prev.zoneId === r.zoneId && now - prev.at < RESEND_MS) return;
         last.current = { zoneId: r.zoneId, at: now };
-        clientFor(baseUrl).observe(event.id, { zoneId: r.zoneId, observedAt: new Date(now).toISOString() }).catch(() => {});
+        // observedAt is when the reading was taken (not upload time), mapped onto the server clock.
+        const observedAt = new Date(loc.timestamp + (serverNow() - now)).toISOString();
+        clientFor(baseUrl).observe(event.id, { zoneId: r.zoneId, observedAt }).catch(() => {});
       });
       if (cancelled) sub.remove();
     })().catch(() => setStatus({ kind: 'unavailable', reason: 'Location is not available on this device.' }));

@@ -53,6 +53,11 @@ export async function configFromEnv(env: Env = process.env): Promise<AppConfig> 
   const appTable = env.FESTIFLOW_APP_TABLE;
   const region = env.AWS_REGION ?? 'us-east-1';
   const useDynamo = Boolean(queueTable && appTable) || mode === 'aws';
+  const proofSecret = env.FESTIFLOW_PROOF_SECRET;
+  if (proofSecret !== undefined && proofSecret.length < 32) throw new Error('FESTIFLOW_PROOF_SECRET must be at least 32 characters');
+  // Persistent stores outlive the process, so lost-response join retries must reproduce the
+  // same proof in any process: that needs one stable server secret, never a per-process key.
+  if (useDynamo && !proofSecret) throw new Error('FESTIFLOW_PROOF_SECRET (32+ random characters, server-only) is required with the DynamoDB store');
   let queueStore: QueueStore;
   let kv: KvStore;
   if (useDynamo) {
@@ -63,8 +68,6 @@ export async function configFromEnv(env: Env = process.env): Promise<AppConfig> 
     queueStore = queue.createMemoryQueueStore();
     kv = createMemoryKv();
   }
-  const proofSecret = env.FESTIFLOW_PROOF_SECRET;
-  if (proofSecret !== undefined && proofSecret.length < 32) throw new Error('FESTIFLOW_PROOF_SECRET must be at least 32 characters');
   const venueGeo = parseAnchor(env.FESTIFLOW_VENUE_ANCHOR);
   return { mode, queue, simulation, moduleKinds: kinds, queueStore, kv, secureCookies: mode === 'aws', ...(proofSecret ? { proofSecret } : {}), ...(venueGeo ? { venueGeo } : {}) };
 }
