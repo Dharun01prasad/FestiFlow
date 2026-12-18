@@ -26,7 +26,9 @@
     "test:conformance": "npm run test -w @festiflow/conformance",
     "dev": "node scripts/dev.mjs",
     "check:ownership": "node scripts/check-ownership.mjs",
-    "test:e2e": "playwright test -c e2e/playwright.config.ts"
+    "test:e2e": "playwright test -c e2e/playwright.config.ts",
+    "ddb:up": "docker compose -f infra/docker-compose.yml up -d && node infra/create-local-tables.mjs",
+    "ddb:down": "docker compose -f infra/docker-compose.yml down"
   },
   "devDependencies": {
     "@types/node": "22.20.8",
