@@ -1,54 +1,19 @@
-/**
- * @festiflow/queue — OWNER: Codex D (branch prefix feat/queue-).
- *
- * Replace these placeholders with the real implementation of QueueModule
- * from @festiflow/contracts. Keep every export below, with these exact
- * signatures, and flip implementationStatus to 'implemented' when the
- * conformance suite passes:  npm run test:conformance
- *
- * Placeholders throw NOT_IMPLEMENTED. They must never return fake data.
- */
 import { notImplemented } from '@festiflow/contracts';
-import type {
-  AdviceInput,
-  DynamoQueueStoreOptions,
-  EtaInput,
-  ImplementationStatus,
-  QueueEngine,
-  QueueEngineDeps,
-  QueueModule,
-  QueueStore,
-  ReturnAdvice,
-  Seconds,
-} from '@festiflow/contracts';
+import type { DynamoQueueStoreOptions, ImplementationStatus, QueueModule, QueueStore } from '@festiflow/contracts';
+import { adviseReturn, estimateWaitSeconds } from './advice.ts';
+import { createQueueEngine } from './engine.ts';
+import { createMemoryQueueStore } from './memory.ts';
+import { hashProof } from './requests.ts';
 
-export const implementationStatus: ImplementationStatus = 'placeholder';
+export { adviseReturn, createMemoryQueueStore, createQueueEngine, estimateWaitSeconds, hashProof };
+export { queueSnapshot } from './snapshot.ts';
 
-export function createQueueEngine(_deps: QueueEngineDeps): QueueEngine {
-  return notImplemented('queue.createQueueEngine');
-}
-
-export function createMemoryQueueStore(): QueueStore {
-  return notImplemented('queue.createMemoryQueueStore');
-}
+export const implementationStatus: ImplementationStatus = 'implemented';
 
 export function createDynamoQueueStore(_options: DynamoQueueStoreOptions): QueueStore {
   return notImplemented('queue.createDynamoQueueStore');
 }
 
-export function estimateWaitSeconds(_input: EtaInput): Seconds | null {
-  return notImplemented('queue.estimateWaitSeconds');
-}
-
-export function adviseReturn(_input: AdviceInput): ReturnAdvice {
-  return notImplemented('queue.adviseReturn');
-}
-
-export async function hashProof(_proof: string): Promise<string> {
-  return notImplemented('queue.hashProof');
-}
-
-/** Compile-time check that this module satisfies the frozen port. Keep it. */
 export const queueModule: QueueModule = {
   get implementationStatus() {
     return implementationStatus;
