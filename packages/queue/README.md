@@ -87,3 +87,47 @@ export function organiserView(engine: QueueEngine, eventId: string, version: num
 From the workspace root, run `npm test -w @festiflow/queue` and `npm run test:conformance`.
 The fixed-clock C22–C25 test covers the six-minute ETA at 18:00, return at 18:03,
 call at 18:06 and precise expiry at 18:08 UTC. It uses only local fixture records.
+
+## Local benchmark
+
+Run `node packages/queue/test/bench.ts` from the repository root. The default is
+memory. To include DynamoDB Local, first start the local container, then run in
+PowerShell with a loopback endpoint.
+
+```powershell
+$env:FESTIFLOW_DYNAMODB_ENDPOINT = 'http://127.0.0.1:8000'
+node packages/queue/test/bench.ts
+```
+
+The script emits one JSON report with Node version, logical CPU count, seed,
+operation counts and timings. Seed 2026 selects one no-show per five of 80
+synthetic guests on an isolated test event. The clock advances deterministically.
+Joins and pass refreshes run four at a time. Calls and redemptions run on up to
+two lanes. Latency uses the nearest rank for p50 and p95. Throughput divides
+successful first calls by the total wall time of their batches, including contention.
+The timer for the whole workload also includes deliberate retries and rejections.
+
+The action counts separate successful joins, calls and first redeems (`accepted`),
+denied second handovers under new request IDs (`rejected`), identical receipt
+replays (`duplicate`) and successful no-show resolutions (`expired`). Reads do
+not count as actions. The script checks final ticket states and rejects duplicate
+handovers. A separate fixture creates 1,000 resolved tickets, adds a real engine
+join, then times a full ordered read and an aggregate snapshot. Either operation
+taking 10 seconds or more makes the run fail. These are local library timings.
+They exclude HTTP, cloud latency and physical waiting.
+
+## Release limits and troubleshooting
+
+- DynamoDB reads are strongly consistent per item. A paged query or multi-stall
+  snapshot can span concurrent commits. Refresh for newer counts. A receipt
+  replays the original response, including its time and version. Use `getPass`
+  for current state.
+- On `VERSION_CONFLICT`, refresh and submit a fresh action only if still applicable.
+  For an uncertain result, retry the original ID with unchanged fields first.
+  Bounded retries can be exhausted under sustained contention.
+- For `LANE_BUSY`, resolve the previous call. Expiry requires a server action at
+  or after the deadline. Repeating an old successful expiry cannot release a new call.
+- If local browser tests expect C1 but see a later number, use fresh test tables
+  via `npm run test:e2e:dynamo`. Keep the same proof secret through a restart.
+  Only DynamoDB retains tickets when the API process exits. No offline handover
+  can be confirmed without the server.

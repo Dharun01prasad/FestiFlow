@@ -69,6 +69,62 @@ The shortest configured outing wins, with stall order breaking ties. Omit `obser
 
 Only call the zone helper with explicit opt-in while visible. The app owns permissions, coordinate conversion and stopping on exit or opt-out. The accuracy disk must fit strictly within one venue zone. An edge touch, overlapping match, invalid reading or accuracy over 50 m returns null. The function retains nothing. Keep coordinates off the network.
 
+## Paired replay and deterministic sampling
+
+```ts
+import { makeWinterMarketEvent, PLAN_2_2, PLAN_3_1, SURGE_CONFIG } from '@festiflow/contracts';
+import { pairedReplay, pairedSurge, totalsAt, summarizeTrace, simulate, frameAt } from '@festiflow/simulation';
+
+const venue = makeWinterMarketEvent();
+const plans = [PLAN_2_2, PLAN_3_1];
+const pair = pairedReplay(venue, 2026, plans, {
+  demand: { cocoa: 60, photos: 20 },
+  serviceSeconds: { cocoa: 60, photos: 60 },
+  minutes: 40,
+});
+pair.results.map(r => [r.planId, r.clearSeconds, r.minutes[10]!.stalls]);
+
+const traces = pairedSurge(venue, SURGE_CONFIG, plans);
+const totals = totalsAt(traces[0]!, 120);
+const reports = traces.map(trace => summarizeTrace(trace, 1800));
+const replay = simulate(venue, SURGE_CONFIG);
+frameAt(replay, 30, 2);       // 30 s elapsed at double speed, sample at 60 s
+frameAt(replay, 50, 0, 60);   // paused at 60 s
+frameAt(replay, 10, 1, 60);   // resumed for 10 s
+frameAt(replay, 0);           // restart
+```
+
+**Fixed demand.** `pairedReplay` defaults to the 60/20 fixture above. A number of guests means simultaneous arrivals at zero. An array such as `{ cocoa: [0, 0, 30], photos: [90] }` gives each guest's arrival second. An omitted queue has zero demand. The seed labels this explicit input and never perturbs it. Each minute from zero through the requested horizon includes waiting, serving and completed counts per stall. Clear times include later arrivals beyond the chart horizon. At minute 10 the 60/20 fixture has 38 cocoa and 0 photo guests waiting with 2+2, versus 27 and 9 with 3+1. Switching to 40/40 reverses the winning plan.
+
+**Concert release.** `visitorTrace(event, config)` stores one record per synthetic visitor and one shortest path per destination. `pairedSurge` generates the release once, then schedules that same population under each plan. The seed determines stall choices and display offsets. The configured travel and service durations are fixed. Visitor 0 in the seed 2026 baseline leaves the stage at 0 s, reaches cocoa at 90 s, starts at 90 s and finishes at 150 s. At 120 s, 327 are travelling, 667 waiting (346 cocoa and 321 photos), 4 serving, 2 completed and 0 stranded. These counts sum to 1,000.
+
+`totalsAt` counts postcard participation as serving. Disconnected guests stay at the stage, marked arriving in the frozen frame format and stranded in the trace totals. Reachable queues without staff accumulate waiting guests. Either case with unresolved demand gives null clearance. `frameAt` returns the last complete tick, clamped to the run end. Treat returned frames as read-only. Only rehearsal aggregates belong in the organiser comparison.
+
+## Local synthetic benchmark
+
+Call `benchmarkSimulation(venue, 10, () => performance.now())` in a worker or use the test command below. The clock is supplied by the caller. The benchmark times full frame generation and a two-plan comparison of the same 120 s baseline snapshot separately. Serialization and reporting are outside both timers. Percentiles use nearest ranks, including the first run.
+
+```powershell
+$env:FESTIFLOW_BENCH_RUNS = '10'
+node --expose-gc --test packages/simulation/test/bench.test.ts
+```
+
+On Windows x64, Ryzen 5 7235HS, Node 22.18.0, 10 local runs of seed 2026 with 1,000 visitors, 1,800 seconds and 5-second ticks measured the following.
+
+| Operation | p50 ms | p95 ms |
+| --- | ---: | ---: |
+| Generate 361 frames | 79.424 | 173.829 |
+| Compare two staffing plans | 0.123 | 1.256 |
+
+The frame array occupied 43,652,224 bytes as UTF-8 JSON, with a largest frame of 124,530 bytes. A separate run retained roughly 40,728,848 heap bytes after garbage collection. Heap deltas vary by runtime and collection timing. A single baseline visitor trace serialized to 231,116 bytes.
+
+| Staffing | Mean forecast wait (s) | p90 wait (s) | Waiting at 30 min | Serving | Completed | Stranded |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| 2+2 | 5,023.42 | 9,060 | 555 | 4 | 441 | 0 |
+| 3+1 | 6,477.86 | 15,420 | 556 | 4 | 440 | 0 |
+
+Both wait distributions use the same 673 queue visitors and their eventual starts, including those beyond the 30-minute display window. The 327 postcard visitors count towards completions and are excluded from queue waits. These are synthetic projections under fixed service capacity. No physical waiting or savings were measured.
+
 ## Checks
 
 Use Node 22.18.0 from the repository root.
