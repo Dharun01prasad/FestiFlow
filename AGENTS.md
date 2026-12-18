@@ -60,9 +60,19 @@ npm run build               # web production build
 npm run test:conformance    # port conformance: mocks always, real packages once implemented
 npm run check:ownership     # path ownership for the current branch vs origin/main
 npm test -w @festiflow/queue        # one workspace
+npm run dev                 # local API :3000 + web :5173 (in-memory store, single process, no Docker needed)
+npm run test:e2e            # Playwright, two/three browser contexts, separate e2e event, fresh API on :3100
 ```
 
-Added by later milestones and documented here when they land: `npm run dev`, `npm run demo`, `npm run mobile` and `npm run test:e2e`.
+Added by later milestones: `npm run demo` and `npm run mobile`.
+
+### Local AWS tooling (lead)
+
+```sh
+npm run build -w @festiflow/api                                   # bundles apps/api/dist/api.mjs
+sam local invoke -t infra/template.yaml CompareFunction -e infra/events/compare.json   # Docker required
+docker compose -f infra/docker-compose.yml up -d                  # DynamoDB Local on 127.0.0.1:8000
+```
 
 ### TypeScript rules (needed for native type stripping)
 
@@ -74,7 +84,7 @@ Added by later milestones and documented here when they land: `npm run dev`, `np
 
 - `src/types.ts`: domain types (Event, Zone, Stall, Lane, Ticket, Pass, Snapshot, Plan, Comparison, Observation, simulation frames). ISO UTC timestamps, durations in seconds, and an envelope of `eventId, version, source (live|rehearsal), seed, sampledAt`.
 - `src/ports.ts`: **the interfaces workers implement** (`QueueModule`, `SimulationModule`, `QueueStore`) and the exact behavioural rules in doc comments.
-- `src/routes.ts`: HTTP routes under `/api`, headers and request/response bodies.
+- `src/routes.ts`: HTTP routes under `/api`, headers and request/response bodies. Revision 1.1 adds lead-only routes (sessions, `/me`, event info, the vendor's called list, observation withdrawal and the local demo clock). Worker ports are unchanged.
 - `src/errors.ts`: `FestiError` codes mapped to HTTP status. Unimplemented code throws `NOT_IMPLEMENTED` and never returns fake data.
 - `src/fixtures.ts`: frozen fixtures, listed below.
 

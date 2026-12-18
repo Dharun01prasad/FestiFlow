@@ -48,48 +48,59 @@ export interface QueueSuiteOptions {
 }
 
 export function runQueueStoreConformance(label: string, makeStore: () => QueueStore | Promise<QueueStore>): void {
-  const base: TicketRecord = {
-    id: 't-store-1', eventId: 'ev-store', stallId: 'cocoa', laneId: null, number: 'C1', sequence: 1, status: 'waiting',
-    joinedAt: '2026-12-19T18:00:00.000Z', calledAt: null, expiresAt: null, resolvedAt: null, version: 1, sessionId: 's-1', proofHash: 'h',
+  // Unique ids per test so the suite can run repeatedly against one persistent table (DynamoDB Local).
+  const run = `${Date.now().toString(36)}${Math.random().toString(36).slice(2, 8)}`;
+  let n = 0;
+  const fresh = () => {
+    const k = `${run}-${++n}`;
+    const record: TicketRecord = {
+      id: `t-store-${k}`, eventId: `ev-store-${k}`, stallId: 'cocoa', laneId: null, number: 'C1', sequence: 1, status: 'waiting',
+      joinedAt: '2026-12-19T18:00:00.000Z', calledAt: null, expiresAt: null, resolvedAt: null, version: 1, sessionId: `s-${k}`, proofHash: 'h',
+    };
+    return { k, base: record, ev: record.eventId, sid: record.sessionId };
   };
 
   test(`[${label}] store: create, get, list, find active`, async () => {
     const s = await makeStore();
+    const { k, base, ev, sid } = fresh();
     await s.createTicket(base);
     assert.deepEqual(await s.getTicket(base.id), base);
     assert.equal(await s.getTicket('missing'), null);
-    assert.deepEqual((await s.listStallTickets('ev-store', 'cocoa')).map((t) => t.id), [base.id]);
-    assert.equal((await s.findActiveTicket('ev-store', 's-1'))?.id, base.id);
-    assert.equal(await s.findActiveTicket('ev-store', 's-2'), null);
+    assert.deepEqual((await s.listStallTickets(ev, 'cocoa')).map((t) => t.id), [base.id]);
+    assert.equal((await s.findActiveTicket(ev, sid))?.id, base.id);
+    assert.equal(await s.findActiveTicket(ev, `${sid}-other`), null);
   });
 
   test(`[${label}] store: one active ticket per session, released on resolve`, async () => {
     const s = await makeStore();
+    const { k, base, ev, sid } = fresh();
     await s.createTicket(base);
-    await assert.rejects(s.createTicket({ ...base, id: 't-store-2', sequence: 2, number: 'C2' }), code('ALREADY_ACTIVE'));
+    await assert.rejects(s.createTicket({ ...base, id: `${base.id}-b`, sequence: 2, number: 'C2' }), code('ALREADY_ACTIVE'));
     await s.updateTicket({ ...base, status: 'cancelled', resolvedAt: '2026-12-19T18:01:00.000Z', version: 2 }, 1);
-    assert.equal(await s.findActiveTicket('ev-store', 's-1'), null);
-    await s.createTicket({ ...base, id: 't-store-2', sequence: 2, number: 'C2' });
+    assert.equal(await s.findActiveTicket(ev, sid), null);
+    await s.createTicket({ ...base, id: `${base.id}-b`, sequence: 2, number: 'C2' });
   });
 
   test(`[${label}] store: conditional update and sequences`, async () => {
     const s = await makeStore();
+    const { k, base, ev, sid } = fresh();
     await s.createTicket(base);
     await assert.rejects(s.updateTicket({ ...base, status: 'called', version: 3 }, 2), code('VERSION_CONFLICT'));
     await s.updateTicket({ ...base, status: 'called', version: 2 }, 1);
     assert.equal((await s.getTicket(base.id))?.status, 'called');
-    const a = await s.nextSequence('ev-store', 'photos');
-    const b = await s.nextSequence('ev-store', 'photos');
+    const a = await s.nextSequence(ev, 'photos');
+    const b = await s.nextSequence(ev, 'photos');
     assert.equal(a, 1);
     assert.equal(b, 2);
   });
 
   test(`[${label}] store: idempotency keeps the first result`, async () => {
     const s = await makeStore();
-    assert.equal(await s.getIdempotent('r1'), null);
-    assert.deepEqual(await s.putIdempotent('r1', { n: 1 }), { n: 1 });
-    assert.deepEqual(await s.putIdempotent('r1', { n: 2 }), { n: 1 });
-    assert.deepEqual(await s.getIdempotent('r1'), { n: 1 });
+    const { k, base, ev, sid } = fresh();
+    assert.equal(await s.getIdempotent(`r1-${k}`), null);
+    assert.deepEqual(await s.putIdempotent(`r1-${k}`, { n: 1 }), { n: 1 });
+    assert.deepEqual(await s.putIdempotent(`r1-${k}`, { n: 2 }), { n: 1 });
+    assert.deepEqual(await s.getIdempotent(`r1-${k}`), { n: 1 });
   });
 }
 
