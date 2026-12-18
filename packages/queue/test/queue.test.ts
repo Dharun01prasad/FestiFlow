@@ -51,6 +51,38 @@ test('production proof can be replayed by the same join without plaintext storag
   assert.ok(!JSON.stringify([record, await store.getIdempotent('join-guest')]).includes(result.proof));
 });
 
+test('competing joins across stalls reserve one pass and keep empty call receipts stable', async () => {
+  const { engine, second } = setup();
+  assert.equal(await engine.callNext(call('empty')), null);
+  const cmd = join('owner');
+  const results = await Promise.allSettled([
+    engine.join(cmd), second.join({ ...cmd, requestId: 'other-stall', stallId: STALL.photos }),
+  ]);
+  assert.equal(results[0].status, 'fulfilled');
+  assert.equal(results[1].status, 'rejected');
+  assert.equal(results[1].reason.code, 'ALREADY_ACTIVE');
+  assert.equal(await second.callNext(call('empty')), null);
+  const calls = await Promise.allSettled([engine.callNext(call('first')), second.callNext(call('second'))]);
+  assert.equal(calls[0].status, 'fulfilled');
+  assert.equal(calls[0].value?.number, 'C1');
+  assert.equal(calls[1].status, 'rejected');
+  assert.equal(calls[1].reason.code, 'LANE_BUSY');
+});
+
+test('a second event cannot read or resolve the first event’s ticket', async () => {
+  const { engine, clock, store } = setup();
+  const other = createQueueEngine({ clock, store, event: makeWinterMarketEvent('other') });
+  const cmd = join('guest');
+  const { pass } = await engine.join(cmd);
+  assert.equal(await other.getPass('other', cmd.sessionId), null);
+  await assert.rejects(other.cancel({
+    ticketId: pass.ticket.id, sessionId: cmd.sessionId, requestId: 'cross-event',
+  }), { code: 'NOT_FOUND' });
+  await assert.rejects(other.join({ ...cmd, eventId: 'other' }), { code: 'BAD_REQUEST' });
+  await other.join({ ...cmd, eventId: 'other', requestId: 'another-event' });
+  assert.deepEqual(await engine.getPass(eventId, cmd.sessionId), pass);
+});
+
 test('two lanes select different FIFO tickets at the same instant and cannot double call', async () => {
   const { event, engine, second } = setup();
   await assert.rejects(engine.callNext(call('closed', LANE.cocoa2)), { code: 'BAD_REQUEST' });
