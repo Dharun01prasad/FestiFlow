@@ -33,7 +33,8 @@
     "mobile": "npm --prefix apps/mobile start",
     "test:e2e:dynamo": "node scripts/e2e-dynamo.mjs",
     "bench": "node scripts/bench.ts",
-    "demo": "node scripts/demo.mjs"
+    "demo": "node scripts/demo.mjs",
+    "aws:local": "node scripts/aws-local.mjs"
   },
   "devDependencies": {
     "@types/node": "22.20.8",
