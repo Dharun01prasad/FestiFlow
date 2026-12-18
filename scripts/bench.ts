@@ -28,8 +28,13 @@ const pct = (q: number) => Number(sorted[Math.ceil(q * sorted.length) - 1]!.toFi
 
 // 3. Queue engine (Codex D's bench script), memory and optionally DynamoDB Local.
 const q = spawnSync(process.execPath, ['packages/queue/test/bench.ts'], { encoding: 'utf8', env: process.env });
+// A failing queue benchmark (e.g. a history read past the 10 s deadline, or a refused
+// non-loopback endpoint) must fail the root command. Child stderr is not echoed.
 let queue: unknown = null;
-try { queue = JSON.parse(q.stdout.trim().split('\n').pop() ?? 'null'); } catch { queue = { error: q.stderr.slice(0, 500) }; }
+let queueFailed = q.status !== 0;
+try { queue = JSON.parse(q.stdout.trim().split('\n').pop() ?? 'null'); } catch { queueFailed = true; }
+if (queue === null || typeof queue !== 'object' || 'error' in (queue as object)) queueFailed = true;
+if (queueFailed) queue = { ...(queue && typeof queue === 'object' ? queue : {}), failed: true, exitCode: q.status };
 
 const report = {
   generatedAt: new Date().toISOString(),
@@ -47,3 +52,7 @@ console.error(`  comparePlans    p50 ${s.comparePlansMs.p50.toFixed(3)} ms p95 $
 console.error(`  replay packing  p50 ${report.replayPacking.p50Ms} ms   p95 ${report.replayPacking.p95Ms} ms   ${(packedBytes / 1e6).toFixed(1)} MB transferable (vs ${(s.frameJsonBytes.total / 1e6).toFixed(1)} MB as JSON)`);
 const stores = (queue as { stores?: Array<{ kind: string; latency: Record<string, { p50Ms: number; p95Ms: number }> }> } | null)?.stores ?? [];
 for (const st of stores) console.error(`  queue/${st.kind.padEnd(8)} ${Object.entries(st.latency).map(([k, v]) => `${k} ${v.p50Ms}/${v.p95Ms}`).join('  ')} (p50/p95 ms)`);
+if (queueFailed) {
+  console.error(`  queue benchmark FAILED (exit ${q.status}); see packages/queue/test/bench.ts. The report above is incomplete.`);
+  process.exitCode = 1;
+}
