@@ -30,7 +30,8 @@
     "ddb:up": "docker compose -f infra/docker-compose.yml up -d && node infra/create-local-tables.mjs",
     "ddb:down": "docker compose -f infra/docker-compose.yml down",
     "mobile:check": "npm --prefix apps/mobile run typecheck && npm --prefix apps/mobile test",
-    "mobile": "npm --prefix apps/mobile start"
+    "mobile": "npm --prefix apps/mobile start",
+    "test:e2e:dynamo": "node scripts/e2e-dynamo.mjs"
   },
   "devDependencies": {
     "@types/node": "22.20.8",

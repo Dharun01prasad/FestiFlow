@@ -8,7 +8,10 @@ if (!/^http:\/\/(localhost|127\.0\.0\.1|host\.docker\.internal)(:\d+)?$/.test(en
 }
 const client = new DynamoDBClient({ endpoint, region: 'us-east-1', credentials: { accessKeyId: 'local', secretAccessKey: 'local' } });
 const existing = new Set((await client.send(new ListTablesCommand({}))).TableNames ?? []);
-for (const name of ['festiflow-queue', 'festiflow-app']) {
+// Optional suffix gives a run its own fresh tables (e.g. e2e against DynamoDB Local).
+const suffix = process.env.FESTIFLOW_TABLE_SUFFIX ?? '';
+if (!/^[A-Za-z0-9-]{0,40}$/.test(suffix)) { console.error('FESTIFLOW_TABLE_SUFFIX must be [A-Za-z0-9-]{0,40}'); process.exit(1); }
+for (const name of [`festiflow-queue${suffix}`, `festiflow-app${suffix}`]) {
   if (existing.has(name)) { console.log(`exists ${name}`); continue; }
   await client.send(new CreateTableCommand({
     TableName: name,
