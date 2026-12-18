@@ -4,8 +4,8 @@
  * conformance suite itself. Never wired into a production or demo build:
  * apps/api refuses to start outside local-dev with a mock (apps/api/src/wiring.ts).
  */
-import { createHash, randomBytes, randomUUID } from 'node:crypto';
-import { ACTIVE_TICKET_STATUSES, FestiError, TICKET_TRANSITIONS, addSeconds, secondsBetween } from '@festiflow/contracts';
+import { createHash, createHmac, randomBytes, randomUUID } from 'node:crypto';
+import { ACTIVE_TICKET_STATUSES, FestiError, TICKET_TRANSITIONS, addSeconds, crockfordEncode, secondsBetween } from '@festiflow/contracts';
 import type {
   AdviceInput,
   EtaInput,
@@ -152,9 +152,13 @@ export function createMockQueueEngine(deps: QueueEngineDeps): QueueEngine {
       if (stall.kind !== 'queue') throw new FestiError('BAD_REQUEST', 'This stall has no queue');
       if (await store.findActiveTicket(cmd.eventId, cmd.sessionId)) throw new FestiError('ALREADY_ACTIVE', 'You already hold a ticket');
       const seq = await store.nextSequence(cmd.eventId, cmd.stallId);
-      const proof = newProof();
+      const id = newId();
+      // PROOF_FORMAT (contract rev 1.1) when a server secret is configured.
+      const proof = deps.proofSecret
+        ? crockfordEncode(new Uint8Array(createHmac('sha256', deps.proofSecret).update(`${id}|${cmd.sessionId}|${cmd.requestId}`, 'utf8').digest().subarray(0, 10)))
+        : newProof();
       const rec: TicketRecord = {
-        id: newId(), eventId: cmd.eventId, stallId: cmd.stallId, laneId: null, number: `${stall.ticketPrefix}${seq}`, sequence: seq,
+        id, eventId: cmd.eventId, stallId: cmd.stallId, laneId: null, number: `${stall.ticketPrefix}${seq}`, sequence: seq,
         status: 'waiting', joinedAt: now(), calledAt: null, expiresAt: null, resolvedAt: null, version: 1, sessionId: cmd.sessionId, proofHash: await mockHashProof(proof),
       };
       await store.createTicket(rec);

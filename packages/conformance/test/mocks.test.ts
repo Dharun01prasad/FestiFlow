@@ -3,5 +3,5 @@ import { mockQueueModule, mockSimulationModule } from '@festiflow/mocks';
 import { runQueueConformance, runQueueStoreConformance, runSimulationConformance } from '../src/index.ts';
 
 runQueueStoreConformance('mock store', () => mockQueueModule.createMemoryQueueStore());
-runQueueConformance({ label: 'mock queue', module: mockQueueModule });
+runQueueConformance({ label: 'mock queue', module: mockQueueModule, proofSecretTodo: false });
 runSimulationConformance({ label: 'mock simulation', module: mockSimulationModule });
