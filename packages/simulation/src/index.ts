@@ -1,52 +1,16 @@
-/**
- * @festiflow/simulation — OWNER: Codex J (branch prefix feat/sim-).
- *
- * Replace these placeholders with the real implementation of SimulationModule
- * from @festiflow/contracts. Keep every export below, with these exact
- * signatures, and flip implementationStatus to 'implemented' when the
- * conformance suite passes:  npm run test:conformance
- *
- * Pure, deterministic, dependency-free. No AWS, DOM or network imports.
- * Placeholders throw NOT_IMPLEMENTED. They must never return fake data.
- */
-import { notImplemented } from '@festiflow/contracts';
-import type {
-  CompareRequest,
-  Comparison,
-  FestiEvent,
-  ImplementationStatus,
-  Seconds,
-  SimulationConfig,
-  SimulationFrame,
-  SimulationModule,
-  SimulationRun,
-  Snapshot,
-} from '@festiflow/contracts';
+import type { ImplementationStatus, SimulationModule } from '@festiflow/contracts';
+import { comparePlans } from './compare.ts';
+import { simulate } from './surge.ts';
+import { snapshotFromFrame } from './snapshot.ts';
+import { walkingSeconds } from './walk.ts';
 
-export const implementationStatus: ImplementationStatus = 'placeholder';
+export { comparePlans, simulate, snapshotFromFrame, walkingSeconds };
+export { countsAtMinute, estimateServiceSeconds, scheduleLine } from './line.ts';
+export type { Arrival } from './line.ts';
+export { outingFits } from './walk.ts';
 
-export function comparePlans(_event: FestiEvent, _request: CompareRequest): Comparison {
-  return notImplemented('simulation.comparePlans');
-}
+export const implementationStatus: ImplementationStatus = 'implemented';
 
-export function simulate(_event: FestiEvent, _config: SimulationConfig): SimulationRun {
-  return notImplemented('simulation.simulate');
-}
-
-export function snapshotFromFrame(
-  _event: FestiEvent,
-  _config: SimulationConfig,
-  _frame: Pick<SimulationFrame, 'tSeconds' | 'agents'>,
-  _version: number,
-): Snapshot {
-  return notImplemented('simulation.snapshotFromFrame');
-}
-
-export function walkingSeconds(_event: FestiEvent, _fromZoneId: string, _toZoneId: string): Seconds | null {
-  return notImplemented('simulation.walkingSeconds');
-}
-
-/** Compile-time check that this module satisfies the frozen port. Keep it. */
 export const simulationModule: SimulationModule = {
   get implementationStatus() {
     return implementationStatus;
