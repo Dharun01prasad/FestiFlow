@@ -1,5 +1,5 @@
 import { randomUUID, timingSafeEqual } from 'node:crypto';
-import { FestiError, addSeconds, secondsBetween } from '@festiflow/contracts';
+import { ACTIVE_TICKET_STATUSES, FestiError, addSeconds, secondsBetween } from '@festiflow/contracts';
 import type {
   Pass, QueueEngine, QueueEngineDeps, QueueStore, Stall, Ticket, TicketRecord,
 } from '@festiflow/contracts';
@@ -139,7 +139,11 @@ export function createQueueEngine(deps: QueueEngineDeps): QueueEngine {
         const t = await store.findActiveTicket(eventId, sessionId);
         if (!t) return null;
         const tickets = await store.listStallTickets(eventId, t.stallId);
-        return pass(t, tickets, clock.now().toISOString());
+        // The claim and the stall query are separate reads. A concurrent call
+        // or resolution may already be visible in the newer ordered copy.
+        const current = tickets.find(row => row.id === t.id);
+        if (!current || !ACTIVE_TICKET_STATUSES.includes(current.status)) return null;
+        return pass(current, tickets, clock.now().toISOString());
       });
     },
 
