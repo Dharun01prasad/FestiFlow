@@ -8,6 +8,10 @@ export { comparePlans, simulate, snapshotFromFrame, walkingSeconds };
 export { countsAtMinute, estimateServiceSeconds, scheduleLine } from './line.ts';
 export type { Arrival } from './line.ts';
 export { outingFits } from './walk.ts';
+export { currentZone, zoneForReading } from './zone.ts';
+export type { LocalReading } from './zone.ts';
+export { estimateCall, selectActivity } from './mobile.ts';
+export type { ActivityRequest, ServiceEstimateInput } from './mobile.ts';
 
 export const implementationStatus: ImplementationStatus = 'implemented';
 
