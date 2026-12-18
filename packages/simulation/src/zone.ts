@@ -26,7 +26,9 @@ function classify({ polygon }: Zone, { x, y, accuracyMetres }: LocalReading) {
     const lengthSquared = dx * dx + dy * dy;
     const fraction = lengthSquared ? ((x - ax) * dx + (y - ay) * dy) / lengthSquared : 0;
     const t = Math.max(0, Math.min(1, fraction));
-    if (Math.hypot(x - ax - t * dx, y - ay - t * dy) <= accuracyMetres) return 'uncertain';
+    // Projection can leave a tiny residual even on a straight edge (e.g. 3.5 / 55 * 55).
+    const tolerance = 8 * Number.EPSILON * Math.max(1, Math.abs(x), Math.abs(y), Math.abs(dx), Math.abs(dy));
+    if (Math.hypot(x - ax - t * dx, y - ay - t * dy) <= accuracyMetres + tolerance) return 'uncertain';
     if ((ay > y) !== (by > y) && x < ax + dx * (y - ay) / dy) inside = !inside;
   }
   return inside ? 'inside' : 'outside';

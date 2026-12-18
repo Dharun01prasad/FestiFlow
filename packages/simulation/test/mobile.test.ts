@@ -75,6 +75,10 @@ test('suppress advice when paused, stale, uncertain or lacking a return route', 
 test('location requires the entire accuracy disk strictly inside one zone', () => {
   assert.equal(zoneForReading(event, reading, now), ZONE.cocoa);
   assert.equal(zoneForReading(event, null, now), null);
+  // Exercise non-exact projections all along the 55 m plaza edge.
+  for (let x = 5; x <= 60; x += 0.5) {
+    assert.equal(zoneForReading(event, { ...reading, x, y: 10, accuracyMetres: 0 }, now), null);
+  }
   for (const change of [{ y: 10, accuracyMetres: 0 }, { y: 9 }, { x: 12 }, { x: -1 },
     { y: 26 }, { x: NaN }, { accuracyMetres: 51 }, { accuracyMetres: -1 }, { accuracyMetres: Infinity },
     { observedAt: addSeconds(now, -60) }, { observedAt: 'unknown' }, { observedAt: addSeconds(now, 1) }]) {
