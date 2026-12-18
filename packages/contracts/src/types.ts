@@ -94,6 +94,19 @@ export interface FestiEvent {
   returnBufferSeconds: Seconds;
   /** Trained workers available to distribute between queue stalls. */
   trainedWorkers: number;
+  /**
+   * Additive (rev 1.1). Where venue metre (0,0) sits on Earth, so a guest device can map its
+   * own location to a zone locally. Absent when the organiser has not configured it; the
+   * app then disables location features and every queue function still works.
+   */
+  geo?: VenueGeoAnchor;
+}
+
+export interface VenueGeoAnchor {
+  originLat: number;
+  originLng: number;
+  /** Clockwise rotation of the venue x-axis from east, degrees. */
+  rotationDeg: number;
 }
 
 // ---------------------------------------------------------------- tickets
