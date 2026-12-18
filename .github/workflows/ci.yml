@@ -48,9 +48,35 @@ jobs:
       - run: npm ci --no-fund --no-audit
       - run: npx playwright install --with-deps chromium
       - run: npm run test:e2e
+      - name: e2e on DynamoDB Local (fresh tables, per-run proof secret)
+        run: |
+          docker compose -f infra/docker-compose.yml up -d
+          for i in $(seq 1 30); do curl -s -o /dev/null http://127.0.0.1:8000 && break; sleep 1; done
+          npm run test:e2e:dynamo
       - uses: actions/upload-artifact@v4
         if: always()
         with:
           name: e2e-results
           path: test-results/
           retention-days: 7
+
+  mobile:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: apps/mobile
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+          cache-dependency-path: apps/mobile/package-lock.json
+      - run: npm ci --no-fund --no-audit
+      - run: npm run typecheck
+      - run: npm test -- --ci
+      - name: Android JS bundle (Hermes); no APK, no signing
+        run: npx expo export --platform android --output-dir dist
+        env:
+          CI: '1'

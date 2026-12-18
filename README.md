@@ -6,7 +6,7 @@ A student in the cocoa queue at an outdoor Christmas market can step away to a s
 
 A virtual ticket doesn't add service capacity. FestiFlow moves the wait somewhere warmer and helps staff spend their limited workers well. It is not a crowd-safety assessment.
 
-> **Status:** MVP1 (web). The guest, vendor desk and organiser cockpit run locally against a session-bound API, using the real queue engine and staffing simulation. The Expo Android app (MVP2) and the finished venue view and demo (MVP3) are in progress.
+> **Status:** MVP2. The web guest, vendor desk and organiser cockpit run against a session-bound API with the real queue engine (memory or DynamoDB) and staffing simulation. The Expo Android guest app is built and tested at the component and protocol level. It has **not yet been verified on an Android device**, because no Android SDK is installed on the build machine. The finished venue view and demo (MVP3) are in progress.
 
 ## Repository layout
 
@@ -47,8 +47,29 @@ A banner at the top always says what is running: local mode, the in-memory store
 
 ```sh
 npm run typecheck && npm test && npm run build
-npm run test:e2e     # Playwright: guest, vendor and organiser in separate browser contexts
+npm run test:e2e     # Playwright: guest, vendor and organiser contexts, plus the mobile client path
+npm run mobile:check # Expo app typecheck and jest-expo tests (after npm ci in apps/mobile)
 ```
+
+### Android guest app (Expo)
+
+The guest app lives in `apps/mobile` with its own dependencies. On the same Wi-Fi:
+
+```sh
+WEB_HOST=0.0.0.0 npm run dev                 # open the web app on a computer via its LAN address
+cd apps/mobile && npm ci && npx expo start --lan
+```
+
+Scan a stall's join QR in the app, or paste the join link. The Android emulator reaches the computer at `http://10.0.2.2:5173`. The app refuses public tunnel addresses, because guest data stays on the venue network. Details, checks and device status are in [apps/mobile/README.md](apps/mobile/README.md).
+
+### DynamoDB Local (Docker)
+
+```sh
+docker compose -f infra/docker-compose.yml up -d
+npm run test:e2e:dynamo   # fresh tables + a per-run proof secret, then the Playwright suite
+```
+
+To run the API on DynamoDB yourself, set `FESTIFLOW_DYNAMODB_ENDPOINT`, both table names and a server-only `FESTIFLOW_PROOF_SECRET` (see `.env.example`). The API refuses to start on DynamoDB without that secret.
 
 ### Local AWS execution (Docker + AWS SAM CLI, no AWS account or charges)
 

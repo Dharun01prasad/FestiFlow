@@ -5,12 +5,13 @@
  * FESTIFLOW_DYNAMODB_ENDPOINT  e.g. http://localhost:8000 for DynamoDB Local (omit on AWS)
  * FESTIFLOW_QUEUE_TABLE    queue tickets table (QueueStore, schema owned by @festiflow/queue)
  * FESTIFLOW_APP_TABLE      sessions / observations / demo clock table (pk, sk, expiresAt TTL)
+ * FESTIFLOW_VENUE_ANCHOR  "lat,lng[,rotationDeg]" of venue metre (0,0); enables on-device zones
  * FESTIFLOW_PROOF_SECRET   stable server-only proof secret (>= 32 chars) for multi-process runs
  *
  * Without DynamoDB settings the stores are in-memory, which is only valid for a
  * single local process (the default `npm run dev` server).
  */
-import type { HealthBody, QueueModule, QueueStore, RuntimeModeName, SimulationModule } from '@festiflow/contracts';
+import type { HealthBody, QueueModule, QueueStore, RuntimeModeName, SimulationModule, VenueGeoAnchor } from '@festiflow/contracts';
 import { queueModule as realQueue } from '@festiflow/queue';
 import { simulationModule as realSimulation } from '@festiflow/simulation';
 import type { AppConfig } from './app.ts';
@@ -52,6 +53,11 @@ export async function configFromEnv(env: Env = process.env): Promise<AppConfig> 
   const appTable = env.FESTIFLOW_APP_TABLE;
   const region = env.AWS_REGION ?? 'us-east-1';
   const useDynamo = Boolean(queueTable && appTable) || mode === 'aws';
+  const proofSecret = env.FESTIFLOW_PROOF_SECRET;
+  if (proofSecret !== undefined && proofSecret.length < 32) throw new Error('FESTIFLOW_PROOF_SECRET must be at least 32 characters');
+  // Persistent stores outlive the process, so lost-response join retries must reproduce the
+  // same proof in any process: that needs one stable server secret, never a per-process key.
+  if (useDynamo && !proofSecret) throw new Error('FESTIFLOW_PROOF_SECRET (32+ random characters, server-only) is required with the DynamoDB store');
   let queueStore: QueueStore;
   let kv: KvStore;
   if (useDynamo) {
@@ -62,7 +68,16 @@ export async function configFromEnv(env: Env = process.env): Promise<AppConfig> 
     queueStore = queue.createMemoryQueueStore();
     kv = createMemoryKv();
   }
-  const proofSecret = env.FESTIFLOW_PROOF_SECRET;
-  if (proofSecret !== undefined && proofSecret.length < 32) throw new Error('FESTIFLOW_PROOF_SECRET must be at least 32 characters');
-  return { mode, queue, simulation, moduleKinds: kinds, queueStore, kv, secureCookies: mode === 'aws', ...(proofSecret ? { proofSecret } : {}) };
+  const venueGeo = parseAnchor(env.FESTIFLOW_VENUE_ANCHOR);
+  return { mode, queue, simulation, moduleKinds: kinds, queueStore, kv, secureCookies: mode === 'aws', ...(proofSecret ? { proofSecret } : {}), ...(venueGeo ? { venueGeo } : {}) };
+}
+
+export function parseAnchor(v: string | undefined): VenueGeoAnchor | undefined {
+  if (!v) return undefined;
+  const parts = v.split(',').map((x) => Number(x.trim()));
+  const [lat, lng, rot = 0] = parts;
+  if (parts.length < 2 || parts.length > 3 || parts.some((n) => !Number.isFinite(n)) || Math.abs(lat!) > 90 || Math.abs(lng!) > 180) {
+    throw new Error('FESTIFLOW_VENUE_ANCHOR must be "lat,lng" or "lat,lng,rotationDeg"');
+  }
+  return { originLat: lat!, originLng: lng!, rotationDeg: rot };
 }

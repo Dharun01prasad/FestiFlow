@@ -1,0 +1,32 @@
+{
+  "expo": {
+    "name": "FestiFlow",
+    "slug": "festiflow-guest",
+    "version": "0.2.0",
+    "orientation": "portrait",
+    "icon": "./assets/icon.png",
+    "userInterfaceStyle": "light",
+    "android": {
+      "package": "org.festiflow.guest",
+      "adaptiveIcon": {
+        "backgroundColor": "#0F2A43",
+        "foregroundImage": "./assets/android-icon-foreground.png",
+        "backgroundImage": "./assets/android-icon-background.png",
+        "monochromeImage": "./assets/android-icon-monochrome.png"
+      },
+      "permissions": ["android.permission.CAMERA", "android.permission.ACCESS_COARSE_LOCATION", "android.permission.ACCESS_FINE_LOCATION"],
+      "blockedPermissions": ["android.permission.ACCESS_BACKGROUND_LOCATION", "android.permission.RECORD_AUDIO"],
+      "predictiveBackGestureEnabled": false
+    },
+    "ios": { "supportsTablet": false },
+    "plugins": [
+      "expo-secure-store",
+      ["expo-camera", { "cameraPermission": "FestiFlow uses the camera only to scan a stall's join QR code.", "recordAudioAndroid": false }],
+      ["expo-location", { "locationWhenInUsePermission": "Optional: FestiFlow can count you in a coarse market zone while the app is open. Your location never leaves the phone, only the zone name.", "isAndroidBackgroundLocationEnabled": false, "isAndroidForegroundServiceEnabled": false }],
+      ["expo-build-properties", { "android": { "usesCleartextTraffic": true } }]
+    ],
+    "extra": {
+      "notes": "usesCleartextTraffic allows http to a private LAN API only; the app itself refuses non-private plain-HTTP endpoints (packages/client/src/joinLink.ts)."
+    }
+  }
+}

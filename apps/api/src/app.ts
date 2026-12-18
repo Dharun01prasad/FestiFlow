@@ -33,6 +33,7 @@ import type {
   Snapshot,
   Ticket,
   TicketRecord,
+  VenueGeoAnchor,
 } from '@festiflow/contracts';
 import type { KvStore } from './kv.ts';
 import { createRouter } from './router.ts';
@@ -63,6 +64,8 @@ export interface AppConfig {
   newProof?: () => string;
   /** Stable server-only proof secret (contract rev 1.1). Passed to the engine; never logged. */
   proofSecret?: string;
+  /** Organiser-configured venue location (lat, lng, rotation) for on-device zone mapping. */
+  venueGeo?: VenueGeoAnchor;
   /** Mark cookies Secure (true behind HTTPS). */
   secureCookies?: boolean;
 }
@@ -89,7 +92,7 @@ export function parseCookies(header: string | undefined): Record<string, string>
 const TOKEN_RE = /^[A-Za-z0-9_-]{32,64}$/;
 
 export function createApp(cfg: AppConfig) {
-  const events = new Map<string, FestiEvent>([DEMO_EVENT_ID, E2E_EVENT_ID].map((id) => [id, makeWinterMarketEvent(id)]));
+  const events = new Map<string, FestiEvent>([DEMO_EVENT_ID, E2E_EVENT_ID].map((id) => [id, { ...makeWinterMarketEvent(id), ...(cfg.venueGeo ? { geo: cfg.venueGeo } : {}) }]));
   const base = cfg.baseClock ?? { now: () => new Date() };
   const local = cfg.mode !== 'aws';
   const newProof = cfg.newProof ?? (() => crockfordProof());

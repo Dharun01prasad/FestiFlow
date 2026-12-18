@@ -64,7 +64,7 @@ npm run dev                 # local API :3000 + web :5173 (in-memory store, sing
 npm run test:e2e            # Playwright, two/three browser contexts, separate e2e event, fresh API on :3100
 ```
 
-Added by later milestones: `npm run demo` and `npm run mobile`.
+MVP2 added `npm run mobile` (Expo dev server), `npm run mobile:check` and `npm run test:e2e:dynamo`. MVP3 adds `npm run demo`.
 
 ### Local AWS tooling (lead)
 

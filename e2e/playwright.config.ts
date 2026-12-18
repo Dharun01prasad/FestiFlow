@@ -1,9 +1,13 @@
 import { defineConfig, devices } from '@playwright/test';
 
-// Fresh local API (in-memory store) and web dev server on dedicated ports.
+// Fresh local API and web dev server on dedicated ports. In-memory store by default;
+// `npm run test:e2e:dynamo` passes DynamoDB Local settings (fresh tables per run) through.
 // Tests use the separate e2e event, never the demo event.
 const API_PORT = 3100;
 const WEB_PORT = 5174;
+const PASS_THROUGH = ['FESTIFLOW_DYNAMODB_ENDPOINT', 'FESTIFLOW_QUEUE_TABLE', 'FESTIFLOW_APP_TABLE', 'FESTIFLOW_PROOF_SECRET', 'AWS_REGION'] as const;
+const apiEnv: Record<string, string> = { PORT: String(API_PORT), FESTIFLOW_MODE: process.env.FESTIFLOW_MODE ?? 'local-dev' };
+for (const k of PASS_THROUGH) if (process.env[k]) apiEnv[k] = process.env[k]!;
 
 export default defineConfig({
   testDir: '.',
@@ -21,7 +25,7 @@ export default defineConfig({
       command: 'node apps/api/src/main.ts',
       cwd: '..',
       url: `http://127.0.0.1:${API_PORT}/api/health`,
-      env: { PORT: String(API_PORT), FESTIFLOW_MODE: process.env.FESTIFLOW_MODE ?? 'local-dev' },
+      env: apiEnv,
       reuseExistingServer: false,
       timeout: 60_000,
     },

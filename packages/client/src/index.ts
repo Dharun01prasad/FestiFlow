@@ -1,3 +1,6 @@
+export * from './joinLink.ts';
+export * from './zones.ts';
+
 /**
  * Cross-platform FestiFlow API client (web and Expo). OWNER: lead.
  * Uses only fetch. No AWS, Node or DOM-specific imports.
