@@ -1,0 +1,32 @@
+node_modules/
+dist/
+build/
+coverage/
+.aws-sam/
+.expo/
+.vite/
+*.tsbuildinfo
+*.log
+.DS_Store
+Thumbs.db
+
+# local state and secrets
+.env
+.env.*
+!.env.example
+*.local.json
+.local-data/
+.claude/settings.local.json
+
+# mobile build outputs and signing material
+*.apk
+*.aab
+*.ipa
+*.keystore
+*.jks
+apps/mobile/android/
+apps/mobile/ios/
+
+# test artefacts
+test-results/
+playwright-report/

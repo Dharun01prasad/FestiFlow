@@ -1,0 +1,17 @@
+{
+  "name": "@festiflow/client",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Cross-platform fetch client for the FestiFlow API (web and Expo). Owner: lead.",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "scripts": {
+    "typecheck": "tsc -p tsconfig.json",
+    "test": "node --test \"test/**/*.test.ts\""
+  },
+  "dependencies": {
+    "@festiflow/contracts": "1.0.0"
+  }
+}

@@ -1,0 +1,14 @@
+{
+  "name": "@festiflow/contracts",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Frozen shared types, ports, routes and fixtures (ff-contract-v1). Owner: lead.",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "scripts": {
+    "typecheck": "tsc -p tsconfig.json",
+    "test": "node --test \"test/**/*.test.ts\""
+  }
+}

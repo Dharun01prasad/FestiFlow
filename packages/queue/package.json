@@ -1,0 +1,19 @@
+{
+  "name": "@festiflow/queue",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Virtual queue engine, ETA, return advice and stores. Owner: Codex D.",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "scripts": {
+    "typecheck": "tsc -p tsconfig.json",
+    "test": "node --test \"test/**/*.test.ts\""
+  },
+  "dependencies": {
+    "@aws-sdk/client-dynamodb": "3.1194.0",
+    "@aws-sdk/lib-dynamodb": "3.1194.0",
+    "@festiflow/contracts": "1.0.0"
+  }
+}

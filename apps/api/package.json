@@ -1,0 +1,22 @@
+{
+  "name": "@festiflow/api",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Lambda-compatible API handlers and local server. Owner: lead.",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "scripts": {
+    "typecheck": "tsc -p tsconfig.json",
+    "test": "node --test \"test/**/*.test.ts\""
+  },
+  "dependencies": {
+    "@festiflow/contracts": "1.0.0",
+    "@festiflow/queue": "0.1.0",
+    "@festiflow/simulation": "0.1.0"
+  },
+  "devDependencies": {
+    "@festiflow/mocks": "1.0.0"
+  }
+}

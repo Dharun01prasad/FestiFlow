@@ -1,0 +1,17 @@
+{
+  "name": "@festiflow/simulation",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Deterministic staffing comparison and seeded crowd replay. Owner: Codex J.",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "scripts": {
+    "typecheck": "tsc -p tsconfig.json",
+    "test": "node --test \"test/**/*.test.ts\""
+  },
+  "dependencies": {
+    "@festiflow/contracts": "1.0.0"
+  }
+}

@@ -1,0 +1,34 @@
+{
+  "name": "festiflow",
+  "private": true,
+  "version": "0.1.0",
+  "description": "FestiFlow: virtual queueing and staffing comparison for an outdoor winter market.",
+  "license": "MIT",
+  "type": "module",
+  "engines": {
+    "node": ">=22.18.0 <25",
+    "npm": ">=10"
+  },
+  "workspaces": [
+    "packages/contracts",
+    "packages/queue",
+    "packages/simulation",
+    "packages/mocks",
+    "packages/conformance",
+    "packages/client",
+    "apps/api",
+    "apps/web"
+  ],
+  "scripts": {
+    "typecheck": "npm run typecheck --workspaces --if-present",
+    "test": "npm run test --workspaces --if-present",
+    "build": "npm run build --workspaces --if-present",
+    "test:conformance": "npm run test -w @festiflow/conformance",
+    "dev": "npm run dev -w @festiflow/web",
+    "check:ownership": "node scripts/check-ownership.mjs"
+  },
+  "devDependencies": {
+    "@types/node": "22.20.8",
+    "typescript": "5.9.3"
+  }
+}
