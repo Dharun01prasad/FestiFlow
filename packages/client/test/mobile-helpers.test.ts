@@ -43,3 +43,18 @@ test('on-device zones: accurate fresh readings map to a zone; others are dropped
   const [rx, ry] = toVenueMetres(rot, geo.originLat - 10 / 111_195, geo.originLng);
   assert.ok(Math.abs(rx - 10) < 0.1 && Math.abs(ry) < 0.1, `${rx},${ry}`);
 });
+
+test('URL parsing without the URL class (React Native safe)', () => {
+  assert.deepEqual(checkEndpoint('http://user:pw@192.168.1.5:3000'), { ok: false, reason: 'Credentials in URLs are not allowed.' });
+  assert.deepEqual(checkEndpoint('HTTP://192.168.1.5:3000/some/path?x=1#y'), { ok: true, baseUrl: 'http://192.168.1.5:3000' });
+  assert.deepEqual(checkEndpoint('https://[::1]:3000'), { ok: true, baseUrl: 'https://[::1]:3000' });
+  assert.equal(checkEndpoint('http://[::1]:3000').ok, false, 'plain HTTP is IPv4-private only');
+  assert.equal(checkEndpoint('ftp://192.168.1.5').ok, false);
+  assert.equal(checkEndpoint('not a url').ok, false);
+  assert.equal(checkEndpoint('https://x.ngrok-free.app').ok, false);
+  const link = parseJoinLink('http://10.0.2.2:5173/join/winter-market/?x=1&stall=hot%2Dcocoa#frag');
+  assert.equal(link?.eventId, 'winter-market');
+  assert.equal(link?.stallId, 'hot-cocoa');
+  assert.equal(parseJoinLink('http://10.0.2.2:5173/join/a?stall=bad%20id')?.stallId, null);
+  assert.equal(parseJoinLink('http://10.0.2.2:5173/join/a/b'), null);
+});

@@ -14,6 +14,24 @@ export interface JoinLink {
 
 const ID = /^[A-Za-z0-9_-]{1,64}$/;
 
+/** Minimal absolute-URL parser. React Native's URL polyfill lacks several getters, so no URL class here. */
+interface ParsedUrl { protocol: string; userinfo: string | null; hostname: string; port: string | null; pathname: string; query: string }
+const URL_RE = /^(https?|[a-z][a-z0-9+.-]*):\/\/(?:([^@/?#]*)@)?(\[[^\]]+\]|[^/:?#]*)(?::(\d{1,5}))?([^?#]*)(?:\?([^#]*))?(?:#.*)?$/i;
+function parseUrl(raw: string): ParsedUrl | null {
+  const m = URL_RE.exec(raw.trim());
+  if (!m || !m[3]) return null;
+  return { protocol: m[1]!.toLowerCase(), userinfo: m[2] ?? null, hostname: m[3].toLowerCase(), port: m[4] ?? null, pathname: m[5] || '/', query: m[6] ?? '' };
+}
+function queryParam(query: string, name: string): string | null {
+  for (const part of query.split('&')) {
+    const i = part.indexOf('=');
+    const k = decodeURIComponent((i < 0 ? part : part.slice(0, i)).replace(/\+/g, ' '));
+    if (k === name) return decodeURIComponent((i < 0 ? '' : part.slice(i + 1)).replace(/\+/g, ' '));
+  }
+  return null;
+}
+const origin = (u: ParsedUrl) => `${u.protocol}://${u.hostname}${u.port ? `:${u.port}` : ''}`;
+
 export function isPrivateHost(host: string): boolean {
   const h = host.toLowerCase();
   if (h === 'localhost' || h === '10.0.2.2' || h === '10.0.3.2') return true;
@@ -30,26 +48,26 @@ const TUNNEL_SUFFIXES = ['ngrok.io', 'ngrok-free.app', 'ngrok.app', 'trycloudfla
 export type EndpointCheck = { ok: true; baseUrl: string } | { ok: false; reason: string };
 
 export function checkEndpoint(raw: string): EndpointCheck {
-  let u: URL;
-  try { u = new URL(raw.trim()); } catch { return { ok: false, reason: 'Not a valid URL.' }; }
-  if (u.protocol !== 'http:' && u.protocol !== 'https:') return { ok: false, reason: 'Use http:// or https://.' };
-  if (u.username || u.password) return { ok: false, reason: 'Credentials in URLs are not allowed.' };
+  const u = parseUrl(raw);
+  if (!u) return { ok: false, reason: 'Not a valid URL.' };
+  if (u.protocol !== 'http' && u.protocol !== 'https') return { ok: false, reason: 'Use http:// or https://.' };
+  if (u.userinfo !== null) return { ok: false, reason: 'Credentials in URLs are not allowed.' };
   const host = u.hostname.replace(/^\[|\]$/g, '');
   if (TUNNEL_SUFFIXES.some((s) => host === s || host.endsWith(`.${s}`))) return { ok: false, reason: 'Public tunnels are not allowed for guest data. Use the venue Wi-Fi address.' };
-  if (u.protocol === 'http:' && !isPrivateHost(host)) return { ok: false, reason: 'Plain HTTP is only allowed on a private network address (e.g. 192.168.x.x or the emulator 10.0.2.2).' };
-  return { ok: true, baseUrl: `${u.protocol}//${u.host}` };
+  if (u.protocol === 'http' && !isPrivateHost(host)) return { ok: false, reason: 'Plain HTTP is only allowed on a private network address (e.g. 192.168.x.x or the emulator 10.0.2.2).' };
+  return { ok: true, baseUrl: origin(u) };
 }
 
 /** Parse a scanned or typed join link. Returns null for anything that is not a FestiFlow join link. */
 export function parseJoinLink(raw: string): (JoinLink & { endpoint: EndpointCheck }) | null {
-  let u: URL;
-  try { u = new URL(raw.trim()); } catch { return null; }
+  const u = parseUrl(raw);
+  if (!u) return null;
   const m = /^\/join\/([^/]+)\/?$/.exec(u.pathname);
   if (!m || !ID.test(decodeURIComponent(m[1]!))) return null;
-  const stall = u.searchParams.get('stall');
-  const endpoint = checkEndpoint(`${u.protocol}//${u.host}`);
+  const stall = queryParam(u.query, 'stall');
+  const endpoint = checkEndpoint(origin(u));
   return {
-    baseUrl: endpoint.ok ? endpoint.baseUrl : `${u.protocol}//${u.host}`,
+    baseUrl: endpoint.ok ? endpoint.baseUrl : origin(u),
     eventId: decodeURIComponent(m[1]!),
     stallId: stall && ID.test(stall) ? stall : null,
     endpoint,
