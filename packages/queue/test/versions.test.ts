@@ -5,11 +5,19 @@ import {
   createManualClock, crockfordEncode, E2E_EVENT_ID, LANE, makeWinterMarketEvent,
   PROOF_VECTOR, QUEUE_SCENARIO, STALL,
 } from '@festiflow/contracts';
-import { createMemoryQueueStore, createQueueEngine } from '../src/index.ts';
+import { createDynamoQueueStore, createMemoryQueueStore, createQueueEngine } from '../src/index.ts';
 
 const event = makeWinterMarketEvent(E2E_EVENT_ID);
 const eventId = event.id;
 const stallId = STALL.cocoa;
+
+test('persistent engines reject a missing secret or proof generator before any database call', () => {
+  const store = createDynamoQueueStore({ tableName: 'offline-test', endpoint: 'http://127.0.0.1:0' });
+  const deps = { event, store, clock: createManualClock(event.startsAt) };
+  assert.throws(() => createQueueEngine(deps), { code: 'INTERNAL' });
+  assert.throws(() => createQueueEngine({ ...deps, proofSecret: '   ' }), { code: 'INTERNAL' });
+  assert.throws(() => createQueueEngine({ ...deps, proofSecret: 'test', newProof: () => 'override' }), { code: 'INTERNAL' });
+});
 
 test('rev 1.1 proof matches the contract and a new engine reproduces it after a lost response', async () => {
   const { ticketId, sessionId, requestId, proofSecret } = PROOF_VECTOR;

@@ -49,12 +49,13 @@ API process. Never inject `newProof` in this mode. With the stable secret the en
 implements contract rev 1.1, deriving a 16-character Crockford proof from the first
 80 bits of HMAC-SHA256 over `ticketId|sessionId|requestId`. Records and receipts
 contain the proof digest only. A lost join response can be recovered by replaying
-the identical command. A mismatched key fails closed. Without a secret, proof
-recovery is process-local. Do not rotate the key during an event.
+the identical command. A mismatched key fails closed. A DynamoDB engine rejects
+a missing secret or a proof generator override. Do not rotate the key during an event.
 
 ### Local checks
 
-Use the lead's `npm run ddb:up` or an isolated DynamoDB Local container.
+Use the lead's `npm run ddb:up` to start DynamoDB Local and create the tables.
+For a running local container, set the endpoint first and use `node infra/create-local-tables.mjs`.
 Set `FESTIFLOW_DYNAMODB_ENDPOINT` to its loopback URL (normally
 `http://127.0.0.1:8000`). Run `node --test packages/queue/test/local.ts` from the root.
 This suite creates and removes only its own randomly named local tables, runs the

@@ -4,7 +4,7 @@ import type {
   Pass, QueueEngine, QueueEngineDeps, QueueStore, Stall, Ticket, TicketRecord,
 } from '@festiflow/contracts';
 import { adviseReturn, estimateWaitSeconds } from './advice.ts';
-import { hashProof, issueProof, request, serial } from './requests.ts';
+import { hashProof, isTransactional, issueProof, request, serial } from './requests.ts';
 
 function publicTicket({ sessionId, proofHash, ...ticket }: TicketRecord): Ticket {
   return ticket;
@@ -15,6 +15,9 @@ const fixtureProofs = new WeakMap<QueueStore, Map<string, string>>();
 
 export function createQueueEngine(deps: QueueEngineDeps): QueueEngine {
   const { event, clock, store, newId = randomUUID, newProof } = deps;
+  if (isTransactional(store) && (!deps.proofSecret?.trim() || newProof)) {
+    throw new FestiError('INTERNAL', 'Persistent queues require a stable server proofSecret and no newProof override.');
+  }
 
   function checkEvent(id: string) {
     if (id !== event.id) throw new FestiError('NOT_FOUND', 'Unknown event.');

@@ -1,6 +1,7 @@
 // Explicit local run only. Each fixture owns a fresh table because the shared
 // scenario uses fixed ticket IDs. Never create or delete a caller-supplied table.
 import { after, test } from 'node:test';
+import { fork } from 'node:child_process';
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
 import { CreateTableCommand, DeleteTableCommand, DynamoDBClient } from '@aws-sdk/client-dynamodb';
@@ -25,19 +26,22 @@ async function freshTable() {
     KeySchema: [{ AttributeName: 'pk', KeyType: 'HASH' }, { AttributeName: 'sk', KeyType: 'RANGE' }],
   }));
   created.push(tableName);
-  return () => createDynamoQueueStore({ endpoint, tableName, region });
+  return { tableName, connect: () => createDynamoQueueStore({ endpoint, tableName, region }) };
 }
 after(async () => {
   for (const TableName of created) await admin.send(new DeleteTableCommand({ TableName }));
   admin.destroy();
 });
-const makeStore = async () => (await freshTable())();
+const makeStore = async () => (await freshTable()).connect();
 const label = 'queue DynamoDB Local';
 runQueueStoreConformance(label, makeStore);
-runQueueConformance({ label, module: queueModule, makeStore, proofSecretTodo: false });
+runQueueConformance({
+  label, makeStore, proofSecretTodo: false,
+  module: { ...queueModule, createQueueEngine: deps => createQueueEngine({ proofSecret: 'local-test-only', ...deps }) },
+});
 
 test('independent clients contend for the same session, receipt, lane and handover', async () => {
-  const connect = await freshTable();
+  const { connect } = await freshTable();
   const eventId = E2E_EVENT_ID;
   const event = makeWinterMarketEvent(eventId);
   event.lanes.find(l => l.id === LANE.cocoa2)!.open = true;
@@ -77,7 +81,7 @@ test('independent clients contend for the same session, receipt, lane and handov
 });
 
 test('one lane claim wins across clients and an unreachable database cannot confirm redemption', async () => {
-  const connect = await freshTable();
+  const { connect } = await freshTable();
   const eventId = E2E_EVENT_ID;
   const event = makeWinterMarketEvent(eventId);
   const clock = createManualClock(QUEUE_SCENARIO.times.start);
@@ -101,4 +105,32 @@ test('one lane claim wins across clients and an unreachable database cannot conf
   assert.equal((await b.getPass(eventId, 'a'))?.ticket.status, 'called');
   assert.equal((await a.redeem(cmd)).status, 'redeemed');
   assert.equal((await b.callNext({ ...call, requestId: 'next' }))?.number, 'C2');
+});
+
+test('two separate Node processes recover one join and race a handover', { timeout: 20000 }, async t => {
+  const { connect, tableName } = await freshTable();
+  const eventId = E2E_EVENT_ID;
+  const stallId = STALL.cocoa;
+  const engine = createQueueEngine({
+    store: connect(), event: makeWinterMarketEvent(eventId),
+    clock: createManualClock(QUEUE_SCENARIO.times.start), proofSecret: 'process-fixture',
+  });
+  await engine.join({ eventId, stallId, requestId: 'join', sessionId: 'guest' });
+  await engine.callNext({ eventId, stallId, requestId: 'call', laneId: LANE.cocoa1 });
+
+  const children = ['one', 'two'].map(id => fork(new URL('./redeem-child.ts', import.meta.url),
+    [endpoint!, tableName, id], { execArgv: [], timeout: 15000 }));
+  t.after(() => { for (const child of children) if (child.exitCode === null) child.kill(); });
+  let ready = 0;
+  const outcomes = await Promise.all(children.map(child => new Promise<string>((resolve, reject) => {
+    child.once('error', reject);
+    child.once('exit', () => reject(new Error('Child exited without a result.')));
+    child.on('message', message => {
+      if (message === 'ready') {
+        if (++ready === children.length) for (const peer of children) peer.send('redeem');
+      } else resolve(String(message));
+    });
+  })));
+  assert.deepEqual(outcomes.sort(), ['INVALID_TRANSITION', 'redeemed']);
+  assert.equal((await connect().listStallTickets(eventId, stallId))[0]?.version, 3);
 });

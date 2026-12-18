@@ -23,6 +23,10 @@ export interface TransactionalStore extends QueueStore {
   transaction<T>(work: (tx: QueueStore) => Promise<T>): Promise<T>;
 }
 
+export function isTransactional(store: QueueStore): store is TransactionalStore {
+  return 'transaction' in store && typeof store.transaction === 'function';
+}
+
 const tails = new WeakMap<QueueStore, Promise<void>>();
 export function serial<T>(store: QueueStore, operation: () => Promise<T>): Promise<T> {
   const result = (tails.get(store) ?? Promise.resolve()).then(operation);
@@ -52,8 +56,7 @@ export async function request<T, C extends { requestId: string }>(
   }
 
   // Replay and validate after commit, including recorded business errors and empty calls.
-  const db = store as Partial<TransactionalStore>;
-  const receipt = db.transaction ? await db.transaction(attempt) : await serial(store, () => attempt(store));
+  const receipt = isTransactional(store) ? await store.transaction(attempt) : await serial(store, () => attempt(store));
   if (receipt.fingerprint !== fingerprint) {
     throw new FestiError('BAD_REQUEST', 'Request ID already used with different parameters.');
   }
