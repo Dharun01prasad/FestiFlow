@@ -1,5 +1,6 @@
 import type { Comparison, CompareRequest, FestiEvent, JoinResult, Observation, Pass, SessionPrincipal, Snapshot, Ticket } from './types.ts';
 import type { StaffCode } from './setup.ts';
+import type { LiveMap, VenueMap } from './location.ts';
 import type { DeskView, EventStatus, EventSummary, MeBody, OrgOverview, PassView, SimulationStatus, VendorRow, VisitorRow } from './platform.ts';
 
 /** All routes live under /api. Path params are written {name}. */
@@ -72,6 +73,21 @@ export const ROUTES = {
   removeVendor: { method: 'DELETE', path: '/org/vendors/{userId}' },
   /** Organiser: visitors with a ticket at the organisation's events today. */
   orgVisitors: { method: 'GET', path: '/org/visitors' },
+  // --- contract 2.1: live venue map (stall pins, coarse presence, organiser heat map) ---
+  /** Public: venue map with stall pins, for on-device walking times. */
+  eventMap: { method: 'GET', path: '/events/{eventId}/map' },
+  /** Vendor: pin the stall once, from inside it. */
+  deskPin: { method: 'PUT', path: '/desk/pin' },
+  /** Visitor: the coarse cell the phone is in (never coordinates). */
+  presence: { method: 'PUT', path: '/events/{eventId}/presence' },
+  /** Visitor: stop sharing; forget the cell now. */
+  clearPresence: { method: 'DELETE', path: '/events/{eventId}/presence' },
+  /** Organiser: live map with aggregated crowd heat. */
+  liveMap: { method: 'GET', path: '/org/events/{eventId}/live' },
+  /** Organiser: place a stall on the map (warm places, or fixing a bad pin). */
+  setPin: { method: 'PUT', path: '/org/events/{eventId}/pins/{stallId}' },
+  /** Organiser: clear a stall's pin so its vendor can pin again. */
+  resetPin: { method: 'DELETE', path: '/org/events/{eventId}/pins/{stallId}' },
   /** Local/demo only: simulation status and demo accounts. */
   simulation: { method: 'GET', path: '/demo/simulation' },
   /** Local/demo only: start or stop the simulation. */
@@ -81,7 +97,7 @@ export const ROUTES = {
 } as const;
 
 /** Revision of contract v1. 2.0 adds accounts; SessionPrincipal.eventId may be null. Worker ports are unchanged. */
-export const CONTRACT_REVISION = '2.0' as const;
+export const CONTRACT_REVISION = '2.1' as const;
 
 export type RouteName = keyof typeof ROUTES;
 
@@ -130,6 +146,13 @@ export interface RouteResponses {
   simulation: SimulationStatus;
   simulationControl: SimulationStatus;
   demoSignIn: SessionResponse & { account: NonNullable<MeBody['account']> };
+  eventMap: VenueMap;
+  deskPin: DeskView;
+  presence: { ok: true; expiresInSeconds: number };
+  clearPresence: { ok: true };
+  liveMap: LiveMap;
+  setPin: VenueMap;
+  resetPin: VenueMap;
 }
 
 export type RuntimeModeName = 'local-dev' | 'demo' | 'aws';

@@ -10,6 +10,9 @@ import type {
   ApiErrorBody,
   CallNextBody,
   DemoAccountKey,
+  OrgPinBody,
+  PinBody,
+  PresenceBody,
   DeskOpsBody,
   Role,
   SignInBody,
@@ -149,6 +152,13 @@ export function createClient(options: ClientOptions) {
     simulation: () => call('simulation', {}),
     simulationControl: (body: { action: 'start' | 'stop'; autoServe?: boolean }) => call('simulationControl', {}, body),
     demoSignIn: (account: DemoAccountKey) => call('demoSignIn', {}, { account }),
+    eventMap: (eventId: string) => call('eventMap', { eventId }),
+    deskPin: (body: PinBody) => call('deskPin', {}, body),
+    presence: (eventId: string, body: PresenceBody) => call('presence', { eventId }, body),
+    clearPresence: (eventId: string) => call('clearPresence', { eventId }),
+    liveMap: (eventId: string) => call('liveMap', { eventId }),
+    setPin: (eventId: string, stallId: string, body: OrgPinBody) => call('setPin', { eventId, stallId }, body),
+    resetPin: (eventId: string, stallId: string) => call('resetPin', { eventId, stallId }),
   };
 }
 

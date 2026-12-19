@@ -1,6 +1,6 @@
 /**
  * Organiser event setup: details and timing, staff, the venue layout, stalls and counters,
- * walking times and the optional location anchor. Validated with the same parser the API
+ * and the venue location (for the live map). Validated with the same parser the API
  * uses, so "Save" only fails for server-side reasons (version conflict, guests still waiting).
  */
 import { useMemo, useState } from 'react';
@@ -9,7 +9,7 @@ import type { FestiEvent, StaffCode, StallKind, ZoneKind } from '@festiflow/cont
 import { orgApi as api, data } from '../lib/api.ts';
 import { describeError, errorCode } from '../lib/errors.ts';
 import {
-  autoWalkSeconds, clampArea, guestRoutes, newId, overlappingAreas, problem, toSetup, walkKey, walkSeconds,
+  clampArea, newId, overlappingAreas, problem, toSetup,
 } from '../lib/eventSetup.ts';
 import type { AreaForm, SetupForm, StallForm } from '../lib/eventSetup.ts';
 import { VenueEditor } from './VenueEditor.tsx';
@@ -208,7 +208,7 @@ export function EventSetupForm({ initial, existing, onSaved, onCancel }: {
             <button type="button" onClick={() => addStall('activity')}>+ Warm place to wait</button>
           </span>
         </div>
-        <p className="fine">A queue stall hands out tickets. A warm place to wait (an activity) is where guests can go while they wait; FestiFlow tells them when to head back. Each guest is pointed to the warm place nearest their stall (by walking time), so give it its own area.</p>
+        <p className="fine">A queue stall hands out tickets. A warm place to wait (an activity) is where guests can go while they wait; FestiFlow tells them when to head back. Each guest is pointed to the warm place nearest their stall. Walking times come from where vendors pin their stalls on the day, not from this sketch.</p>
         <div className="table-scroll">
           <table className="data setup-table">
             <thead>
@@ -244,35 +244,13 @@ export function EventSetupForm({ initial, existing, onSaved, onCancel }: {
         </div>
       </section>
 
-      <div className="setup-grid">
-        <section className="card" aria-labelledby="h-walk">
-          <h3 id="h-walk">Walking times</h3>
-          <p className="fine">Used to tell guests whether they have time to go somewhere warm and back. Estimated from the map at a slow crowd pace (0.8 m/s, 30% detour); type a value to override it.</p>
-          {guestRoutes(form).length === 0 ? <p className="muted">Add a queue stall and a warm place to wait to see the routes guests walk.</p> : (
-            <table className="data">
-              <thead><tr><th scope="col">From</th><th scope="col">To</th><th scope="col">Seconds</th><th scope="col"><span className="sr-only">Reset</span></th></tr></thead>
-              <tbody>
-                {guestRoutes(form).map(({ from, to }) => {
-                  const w = walkSeconds(form, from, to);
-                  const key = walkKey(from.id, to.id);
-                  return (
-                    <tr key={key}>
-                      <td>{from.name}</td><td>{to.name}</td>
-                      <td><input aria-label={`Walking seconds from ${from.name} to ${to.name}`} type="number" min={0} max={3600} value={w.seconds} onChange={(e) => update((f) => ({ ...f, walkOverrides: { ...f.walkOverrides, [key]: Math.max(0, Math.round(Number(e.target.value))) } }))} />{w.auto && <small className="muted"> auto</small>}</td>
-                      <td>{!w.auto && <button type="button" onClick={() => update((f) => { const o = { ...f.walkOverrides }; delete o[key]; return { ...f, walkOverrides: o }; })}>Auto ({autoWalkSeconds(from, to)} s)</button>}</td>
-                    </tr>
-                  );
-                })}
-              </tbody>
-            </table>
-          )}
-        </section>
-
+      <div>
         <section className="card" aria-labelledby="h-geo">
-          <h3 id="h-geo">Location (optional)</h3>
+          <h3 id="h-geo">Venue location</h3>
           <p className="fine">
-            Lets guests who opt in see which area they are in, worked out <strong>on their phone</strong>; only the area name is ever sent, never coordinates.
-            Stand at the <strong>bottom-left corner</strong> of your map and press the button, or type the coordinates. Without a location, every queue feature still works.
+            Turns on the <strong>live map</strong>: vendors pin their stall from their phone when they arrive, visitors who opt in get walking times from where they are,
+            and you see where the crowd is. Visitors' phones send only a coarse 10 m map square, never coordinates.
+            Stand at the <strong>bottom-left corner</strong> of your map and press the button, or type the coordinates. Without it, every queue feature still works.
           </p>
           <div className="row-3">
             <label>Latitude<input type="number" step="0.000001" min={-90} max={90} value={form.geo?.originLat ?? ''} placeholder="12.971600" onChange={(e) => update((f) => ({ ...f, geo: e.target.value === '' ? null : { originLat: Number(e.target.value), originLng: f.geo?.originLng ?? 0, rotationDeg: f.geo?.rotationDeg ?? 0 } }))} /></label>

@@ -15,6 +15,7 @@ import { linkTo, navigate } from '../../lib/router.ts';
 import { formatClock, formatSpan, formatTime, formatWait, serverNow, timeAgo } from '../../lib/serverTime.ts';
 import { usePoll } from '../../lib/usePoll.ts';
 import { EventSetupForm } from '../../components/EventSetupForm.tsx';
+import { LiveMapPage } from './LiveMap.tsx';
 import type { SaveResult } from '../../components/EventSetupForm.tsx';
 import { SimulationPill } from '../../components/SimulationPill.tsx';
 import { StaffCodesCard, useCopy } from '../../components/StaffCodesCard.tsx';
@@ -23,12 +24,13 @@ import type { IconName } from '../../components/ui/index.tsx';
 
 const NAV: Array<{ to: string; label: string; icon: IconName; match: (p: string) => boolean }> = [
   { to: '/organiser', label: 'Overview', icon: 'grid', match: (p) => p === '/organiser' || p === '/organiser/' },
+  { to: '/organiser/map', label: 'Live map', icon: 'map', match: (p) => p.startsWith('/organiser/map') },
   { to: '/organiser/events', label: 'Events', icon: 'calendar', match: (p) => p.startsWith('/organiser/events') },
   { to: '/organiser/vendors', label: 'Vendors', icon: 'store', match: (p) => p.startsWith('/organiser/vendors') },
   { to: '/organiser/visitors', label: 'Visitors', icon: 'users', match: (p) => p.startsWith('/organiser/visitors') },
 ];
 
-export function OrganiserApp({ path }: { path: string }) {
+export function OrganiserApp({ path, search }: { path: string; search: URLSearchParams }) {
   const auth = useAuth('organiser');
   const legacy = auth.status === 'signed-in' && !auth.principal?.orgId;
   let page: ReactNode;
@@ -36,6 +38,7 @@ export function OrganiserApp({ path }: { path: string }) {
   if (path === '/organiser/events/new') page = <NewEvent />;
   else if (ev) page = <EditEvent eventId={ev[1]!} />;
   else if (path.startsWith('/organiser/events')) page = <Events />;
+  else if (path.startsWith('/organiser/map')) page = <LiveMapPage search={search} />;
   else if (path.startsWith('/organiser/vendors')) page = <Vendors />;
   else if (path.startsWith('/organiser/visitors')) page = <Visitors />;
   else page = <Overview auth={auth} />;
@@ -71,7 +74,7 @@ export function OrganiserApp({ path }: { path: string }) {
           <nav className="side-nav" aria-label="Organiser">
             <div className="side-org"><Avatar name={auth.account?.orgName ?? 'Org'} size={36} /><div><strong>{auth.account?.orgName}</strong><span className="muted">{auth.account?.name}</span></div></div>
             {NAV.map((n) => (
-              <a key={n.to} href={n.to} onClick={linkTo(n.to)} aria-current={n.match(path) ? 'page' : undefined} data-testid={`org-nav-${n.label.toLowerCase()}`}>
+              <a key={n.to} href={n.to} onClick={linkTo(n.to)} aria-current={n.match(path) ? 'page' : undefined} data-testid={`org-nav-${n.label.toLowerCase().replace(/ /g, '-')}`}>
                 <Icon name={n.icon} size={19} /> {n.label}
               </a>
             ))}

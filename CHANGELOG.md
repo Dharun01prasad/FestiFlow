@@ -2,6 +2,13 @@
 
 ## Unreleased (v2 platform)
 
+- **Live venue map and location (contract 2.1).**
+  - Vendors pin their stall once from the desk ("Are you inside your stall?"); organisers can reset a pin and place warm places on the map.
+  - Visitors opt in on My passes ("Are you at the event?"). Walking times and "head back now" are worked out on the phone from where they really are. The phone sends only a 10 m square, never coordinates.
+  - Organiser **Live map**: the layout follows the pins (the drawn plan stays dashed), crowd heat per 10 m square (3+ only), queue sizes, and a **3D** isometric view.
+  - The simulation's market is pinned (cocoa and bakery on swapped sides) with simulated crowd heat, and offers demo positions.
+  - The hand-edited **walking times are removed** from event setup. Walking times now come from pins.
+
 - **Fix:** after a visitor signed out, signing in as an organiser or vendor from the header went back to the visitor's `/passes`. The page you return to after sign-in is now used only if it belongs to the role you signed in as. Otherwise you land on that role's home.
 
 FestiFlow as a platform: accounts, one app per role, and a Simulation button.

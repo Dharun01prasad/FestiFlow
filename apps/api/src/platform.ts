@@ -39,11 +39,13 @@ import type { OrgRecord, UserRecord } from './accounts.ts';
 import type { Core, MintedCode, TicketOwner } from './app.ts';
 import { eventIdFor, visitorKeyOf } from './app.ts';
 import type { RouteContext, RouteHandler } from './router.ts';
+import { locationTools } from './location.ts';
 
 export function platformHandlers(core: Core): Record<string, RouteHandler> {
   const { cfg } = core;
   const kv = cfg.kv;
   const now = async () => (await core.requestClock()).now().toISOString();
+  const pins = locationTools(core);
 
   // ------------------------------------------------------------ accounts
 
@@ -160,7 +162,8 @@ export function platformHandlers(core: Core): Record<string, RouteHandler> {
         noShows: tickets.filter((t) => t.status === 'expired').length, cancelled: tickets.filter((t) => t.status === 'cancelled').length,
       },
       estClearSeconds: est === null ? null : est + (waiting.length ? status.ops.delaySeconds : 0),
-      callWindowSeconds: event.callWindowSeconds, sampledAt: nowIso,
+      callWindowSeconds: event.callWindowSeconds,
+      pin: (await core.stallPins(event))[stallId] ?? null, venueLocated: Boolean(event.geo), sampledAt: nowIso,
     };
   }
 
@@ -311,6 +314,12 @@ export function platformHandlers(core: Core): Record<string, RouteHandler> {
         const nowIso = await now();
         if (u && (!u.lastSeenAt || Date.parse(nowIso) - Date.parse(u.lastSeenAt) > 60_000)) await kv.put('user', u.id, { ...u, lastSeenAt: nowIso });
       }
+      return { body: await deskView(event, stall.id) };
+    },
+
+    deskPin: async (ctx) => {
+      const { event, stall } = await requireVendorDesk(ctx);
+      await pins.pinFromReading(event, stall.id, ctx.body, 'vendor');
       return { body: await deskView(event, stall.id) };
     },
 

@@ -505,3 +505,55 @@ label.check.light { color: #fff; margin: 0; }
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation: none !important; transition: none !important; scroll-behavior: auto !important; }
 }
+
+/* ---------- location (2.1) ---------- */
+.location-card { display: grid; gap: 0.6rem; padding: 0.95rem 1.1rem; }
+.location-card h3 { display: flex; align-items: center; gap: 0.45rem; margin: 0; font-size: 1.02rem; }
+.location-card.is-asking { border-color: var(--brand); box-shadow: 0 0 0 3px var(--brand-soft), var(--shadow); }
+.location-card.is-on { background: var(--surface-2); }
+.location-card details summary { cursor: pointer; color: var(--brand-ink); }
+.location-row { display: grid; grid-template-columns: auto 1fr auto; gap: 0.75rem; align-items: center; }
+.location-row p { margin: 0.1rem 0 0; }
+.dot { width: 10px; height: 10px; border-radius: 50%; display: inline-block; }
+.dot-ok { background: var(--ok); box-shadow: 0 0 0 4px var(--ok-soft); }
+.dot-warn { background: var(--warn); box-shadow: 0 0 0 4px var(--warn-soft); }
+.pin-card { display: grid; gap: 0.55rem; }
+.pin-card h2 { display: flex; align-items: center; gap: 0.4rem; font-size: 1.05rem; margin: 0; }
+.pin-card.is-pinned { background: var(--ok-soft); border-color: #bbf7d0; }
+.pin-card.is-pinned .location-row { grid-template-columns: auto 1fr; }
+
+.live-grid { display: grid; grid-template-columns: minmax(0, 1fr) 320px; gap: 1rem; align-items: start; }
+@media (max-width: 980px) { .live-grid { grid-template-columns: 1fr; } }
+.live-card .card-head { display: flex; align-items: center; justify-content: space-between; gap: 0.75rem; flex-wrap: wrap; margin-bottom: 0.6rem; }
+.placing-hint { font-size: 0.88rem; color: var(--brand-ink); background: var(--brand-soft); padding: 0.3rem 0.6rem; border-radius: var(--radius-sm); }
+.live-map { width: 100%; height: auto; display: block; background: var(--surface-2); border-radius: var(--radius-sm); }
+.live-map.is-placing { cursor: crosshair; outline: 2px dashed var(--brand); outline-offset: 2px; }
+.lm-ground { fill: #fbfdff; stroke: var(--line-strong); stroke-width: 0.2; }
+.lm-grid { stroke: #e2e8f0; stroke-width: 0.12; stroke-dasharray: 0.6 0.6; }
+.lm-heat-count { font-size: 1.6px; font-weight: 700; fill: #991b1b; }
+.lm-plan { fill: none; stroke: #94a3b8; stroke-width: 0.25; stroke-dasharray: 0.8 0.6; }
+.lm-zone-label { font-size: 1.5px; fill: var(--muted); font-weight: 600; }
+.lm-moved { stroke: #6366f1; stroke-width: 0.25; stroke-dasharray: 0.7 0.5; }
+.lm-stall { stroke-width: 0.35; }
+.lm-stall.pinned.queue { fill: #4f46e5; stroke: #fff; }
+.lm-stall.pinned.activity { fill: #16a34a; stroke: #fff; }
+.lm-stall.unpinned { fill: #fff; stroke: #94a3b8; stroke-dasharray: 0.6 0.4; }
+.lm-stall.placing { stroke: #f59e0b; stroke-width: 0.6; }
+.lm-prefix { font-size: 1.9px; font-weight: 800; fill: #fff; pointer-events: none; }
+.lm-stall.unpinned + .lm-prefix { fill: #475569; }
+.lm-stall-label { font-size: 1.55px; font-weight: 600; fill: var(--ink); paint-order: stroke; stroke: #fff; stroke-width: 0.5px; pointer-events: none; }
+.lm-badge { fill: #0f172a; }
+.lm-badge-text { font-size: 1.5px; font-weight: 700; fill: #fff; }
+.legend { margin-top: 0.6rem; }
+.lg { display: inline-block; width: 0.8em; height: 0.8em; border-radius: 3px; vertical-align: -0.1em; margin-right: 0.2em; }
+.lg-heat { background: rgba(239, 68, 68, 0.45); }
+.lg-pin { background: #4f46e5; border-radius: 50%; }
+.lg-unpinned { border: 1.5px dashed #94a3b8; border-radius: 50%; }
+.live-3d { position: relative; width: 100%; }
+.live-3d canvas { display: block; width: 100%; border-radius: var(--radius-sm); background: linear-gradient(#eef2ff, #f8fafc 60%); }
+.live-3d-tools { position: absolute; top: 0.6rem; right: 0.6rem; display: flex; gap: 0.35rem; }
+.pin-list { list-style: none; margin: 0.4rem 0 0; padding: 0; display: grid; gap: 0.2rem; }
+.pin-list li { display: flex; justify-content: space-between; gap: 0.6rem; align-items: center; padding: 0.6rem 0; border-top: 1px solid var(--line); }
+.pin-list li:first-child { border-top: 0; }
+.pin-list p { margin: 0.15rem 0 0; }
+.lm-heat { pointer-events: none; }
