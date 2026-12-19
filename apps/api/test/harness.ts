@@ -88,13 +88,15 @@ export function registerApiFlowTests(label: string, make: () => ReturnType<typeo
     assert.equal((await h.call('POST', '/api/sessions/staff', { body: { code: 'organiser' } })).status, 401);
   });
 
-  test(`[${label}] wrong stall redeem, duplicate join, cancel by owner only`, async () => {
+  test(`[${label}] wrong stall redeem, one pass per stall, cancel by owner only`, async () => {
     const h = make();
     const g = await h.guest();
     const g2 = await h.guest();
     const pv = await h.staff('demo-vendor-photos');
     const j = await h.call('POST', `/api/events/${DEMO_EVENT_ID}/tickets`, { token: g, body: { stallId: 'cocoa' } });
-    assert.equal((await h.call('POST', `/api/events/${DEMO_EVENT_ID}/tickets`, { token: g, body: { stallId: 'photos' } })).json.error.code, 'ALREADY_ACTIVE');
+    // A second queue at another stall is allowed (contract 2.0); a second pass at the same stall is not.
+    assert.equal((await h.call('POST', `/api/events/${DEMO_EVENT_ID}/tickets`, { token: g, body: { stallId: 'photos' } })).status, 201);
+    assert.equal((await h.call('POST', `/api/events/${DEMO_EVENT_ID}/tickets`, { token: g, body: { stallId: 'cocoa' } })).json.error.code, 'ALREADY_ACTIVE');
     const cv = await h.staff('demo-vendor-cocoa');
     await h.call('POST', '/api/stalls/cocoa/next', { token: cv, body: { laneId: 'cocoa-1' } });
     const wrong = await h.call('POST', `/api/tickets/${j.json.pass.ticket.id}/redeem`, { token: pv, body: { proof: j.json.proof } });

@@ -1,0 +1,199 @@
+/**
+ * Simulation (local and demo modes only). One button sets up a demo organisation with an
+ * organiser, two vendors and a visitor account, plus a live demo market, then keeps it busy:
+ * simulated visitors join queues, simulated staff call and serve them, a few cancel and a
+ * few never come back. Everything goes through the real queue engine and the same API
+ * logic as real people, so every screen shows the platform working.
+ *
+ * Simulated tickets are labelled "Simulated visitor" everywhere. The simulation only ever
+ * touches its own demo event. It is refused in aws mode.
+ */
+import { FestiError, eventFromSetup, makeWinterMarketEvent, setupFromEvent } from '@festiflow/contracts';
+import type { DemoAccount, DemoAccountKey, FestiEvent, SimulationStatus } from '@festiflow/contracts';
+import type { Core } from './app.ts';
+import { demoSession, ensureDemoRecords } from './platform.ts';
+import type { RouteHandler } from './router.ts';
+
+export const SIM_ORG_ID = 'demo-org';
+export const SIM_EVENT_ID = 'winter-market-live';
+const DEMO_PASSWORD = 'winter-demo-2026';
+
+const ACCOUNTS: ReadonlyArray<DemoAccount & { userId: string; stallId: string | null }> = [
+  { key: 'organiser', role: 'organiser', name: 'Olivia (organiser)', email: 'organiser@demo.festiflow', password: DEMO_PASSWORD, label: 'Organiser dashboard', userId: 'demo-organiser', stallId: null },
+  { key: 'vendor-cocoa', role: 'vendor', name: 'Cara (Hot cocoa)', email: 'cocoa@demo.festiflow', password: DEMO_PASSWORD, label: 'Vendor desk: Hot cocoa', userId: 'demo-vendor-cocoa', stallId: 'cocoa' },
+  { key: 'vendor-photos', role: 'vendor', name: 'Pete (Santa photos)', email: 'photos@demo.festiflow', password: DEMO_PASSWORD, label: 'Vendor desk: Santa photos', userId: 'demo-vendor-photos', stallId: 'photos' },
+  { key: 'visitor', role: 'visitor', name: 'Vik (visitor)', email: 'visitor@demo.festiflow', password: DEMO_PASSWORD, label: 'Visitor app', userId: 'demo-visitor', stallId: null },
+];
+
+/** How many people the simulation keeps waiting at each stall. */
+const TARGET_WAITING: Record<string, number> = { cocoa: 8, photos: 5, bakery: 4 };
+
+/** The demo market: the sample layout plus a bakery, faster service, and today's hours. */
+export function demoEvent(nowMs: number): FestiEvent {
+  const setup = setupFromEvent(makeWinterMarketEvent(SIM_EVENT_ID));
+  setup.name = 'Winter Market (simulation)';
+  setup.startsAt = new Date(nowMs - 3600_000).toISOString();
+  setup.endsAt = new Date(nowMs + 8 * 3600_000).toISOString();
+  setup.trainedWorkers = 5;
+  setup.zones.push({ id: 'z-bakery', name: 'Bakery queue', kind: 'queue', sheltered: false, polygon: [[26, 0], [36, 0], [36, 10], [26, 10]] });
+  for (const st of setup.stalls) {
+    if (st.id === 'cocoa') st.lanes.forEach((l) => { l.open = true; l.serviceSeconds = 45; });
+    if (st.id === 'photos') st.lanes.forEach((l, i) => { l.open = i === 0; l.serviceSeconds = 60; });
+  }
+  setup.stalls.splice(2, 0, { id: 'bakery', name: 'Gingerbread bakery', ticketPrefix: 'G', kind: 'queue', zoneId: 'z-bakery', lanes: [{ id: 'bakery-1', name: 'Bakery counter', open: true, serviceSeconds: 50 }] });
+  setup.walkingTimes.push(
+    { fromZoneId: 'z-bakery', toZoneId: 'z-postcards', seconds: 150 }, { fromZoneId: 'z-postcards', toZoneId: 'z-bakery', seconds: 150 },
+    { fromZoneId: 'z-entrance', toZoneId: 'z-bakery', seconds: 75 }, { fromZoneId: 'z-bakery', toZoneId: 'z-entrance', seconds: 75 },
+  );
+  return eventFromSetup(SIM_EVENT_ID, 1, setup);
+}
+
+interface BotTicket { key: string; proof: string; noShow: boolean; arriveAtMs: number | null; cancelAtMs: number | null }
+
+export function createSimulation(core: Core) {
+  const rand = core.cfg.random ?? Math.random;
+  const tickMs = core.cfg.simulationTickMs ?? 1500;
+  const state = {
+    running: false, startedAt: null as string | null, autoServe: true,
+    stats: { joined: 0, served: 0, noShows: 0, cancelled: 0 },
+    bots: new Map<string, BotTicket>(), laneBusyUntil: new Map<string, number>(), seq: 0,
+  };
+  let timer: ReturnType<typeof setInterval> | null = null;
+  let ticking = false;
+
+  async function ensureDemo(): Promise<void> {
+    const nowMs = (await core.requestClock()).now().getTime();
+    await ensureDemoRecords(core, {
+      org: { id: SIM_ORG_ID, name: 'Winter Market Co. (demo)' },
+      event: demoEvent(nowMs),
+      users: ACCOUNTS.map((a) => ({
+        id: a.userId, role: a.role, name: a.name, email: a.email, password: a.password,
+        orgId: a.role === 'visitor' ? null : SIM_ORG_ID, eventId: a.stallId ? SIM_EVENT_ID : null, stallId: a.stallId, demo: true,
+      })),
+    });
+  }
+
+  async function status(): Promise<SimulationStatus> {
+    let waitingNow = 0;
+    if (core.local) {
+      const e = await core.cfg.kv.get<FestiEvent>('event', SIM_EVENT_ID);
+      if (e) for (const s of await core.stallStatuses(e, (await core.requestClock()).now().toISOString())) waitingNow += s.waiting;
+    }
+    return {
+      available: core.local, running: state.running, eventId: core.local ? SIM_EVENT_ID : null, startedAt: state.startedAt,
+      autoServe: state.autoServe, stats: { ...state.stats, waitingNow },
+      accounts: core.local ? ACCOUNTS.map(({ userId: _u, stallId: _s, ...a }) => a) : [],
+    };
+  }
+
+  /** One step of the simulation. Safe to call by hand (tests) or from the timer. */
+  async function tick(): Promise<void> {
+    if (!state.running || ticking) return;
+    ticking = true;
+    try {
+      const { event, engine, clock } = await core.engineFor(SIM_EVENT_ID);
+      const nowMs = clock.now().getTime();
+      const statuses = await core.stallStatuses(event, new Date(nowMs).toISOString());
+      for (const stall of event.stalls.filter((s) => s.kind === 'queue')) {
+        const st = statuses.find((s) => s.stallId === stall.id)!;
+        // Arrivals: keep a realistic queue going.
+        if (st.accepting && st.waiting < (TARGET_WAITING[stall.id] ?? 4) && rand() < 0.45) {
+          const key = `sim_${++state.seq}`;
+          try {
+            const res = await core.joinAs({ key, name: null, simulated: true }, event.id, stall.id, `sim-join-${key}`);
+            state.bots.set(res.pass.ticket.id, { key, proof: res.proof, noShow: rand() < 0.06, arriveAtMs: null, cancelAtMs: rand() < 0.05 ? nowMs + 10_000 + rand() * 60_000 : null });
+            state.stats.joined++;
+          } catch { /* stall closed in the meantime */ }
+        }
+        const tickets = await core.cfg.queueStore.listStallTickets(event.id, stall.id);
+        // A few simulated visitors give up.
+        for (const t of tickets.filter((x) => x.status === 'waiting')) {
+          const bot = state.bots.get(t.id);
+          if (bot?.cancelAtMs && nowMs >= bot.cancelAtMs) {
+            try { await core.cancelAs(bot.key, t.id, `sim-cancel-${t.id}`, {}); state.stats.cancelled++; } catch { /* already moved on */ }
+            state.bots.delete(t.id);
+          }
+        }
+        if (!state.autoServe) continue;
+        // Simulated staff at every open counter.
+        for (const lane of event.lanes.filter((l) => l.stallId === stall.id && l.open && stall.laneIds.includes(l.id))) {
+          const called = tickets.find((t) => t.status === 'called' && t.laneId === lane.id);
+          if (called) {
+            const bot = state.bots.get(called.id);
+            if (bot && !bot.noShow && bot.arriveAtMs !== null && nowMs >= bot.arriveAtMs) {
+              try {
+                await engine.redeem({ requestId: `sim-redeem-${called.id}`, ticketId: called.id, stallId: stall.id, proof: bot.proof });
+                await core.forgetProofOf(called.id);
+                state.stats.served++;
+              } catch { /* resolved elsewhere */ }
+              state.bots.delete(called.id);
+              state.laneBusyUntil.set(lane.id, nowMs + lane.serviceSeconds * 1000 * (0.7 + rand() * 0.6));
+            } else if (called.expiresAt && nowMs >= Date.parse(called.expiresAt)) {
+              // Nobody came (a simulated no-show, or a real visitor who missed the call).
+              try {
+                await engine.expire({ requestId: `sim-expire-${called.id}`, ticketId: called.id, stallId: stall.id });
+                await core.forgetProofOf(called.id);
+                state.stats.noShows++;
+              } catch { /* resolved elsewhere */ }
+              state.bots.delete(called.id);
+            }
+          } else if (nowMs >= (state.laneBusyUntil.get(lane.id) ?? 0) && tickets.some((t) => t.status === 'waiting')) {
+            try {
+              const t = await engine.callNext({ requestId: `sim-call-${lane.id}-${++state.seq}`, eventId: event.id, stallId: stall.id, laneId: lane.id });
+              const bot = t && state.bots.get(t.id);
+              if (bot) bot.arriveAtMs = nowMs + (4 + rand() * 12) * 1000;
+            } catch { /* a person at the desk called first */ }
+          }
+        }
+      }
+    } finally {
+      ticking = false;
+    }
+  }
+
+  function startTimer() {
+    if (timer || tickMs <= 0) return;
+    timer = setInterval(() => { void tick().catch((e) => console.error(JSON.stringify({ level: 'error', message: `simulation tick: ${String(e)}` }))); }, tickMs);
+    timer.unref?.();
+  }
+  function stopTimer() {
+    if (timer) clearInterval(timer);
+    timer = null;
+  }
+
+  const handlers: Record<string, RouteHandler> = {
+    simulation: async () => ({ body: await status() }),
+
+    simulationControl: async (ctx) => {
+      core.localOnly();
+      const b = (ctx.body ?? {}) as { action?: unknown; autoServe?: unknown };
+      if (typeof b.autoServe === 'boolean') state.autoServe = b.autoServe;
+      if (b.action === 'start') {
+        await ensureDemo();
+        if (!state.running) {
+          state.running = true;
+          state.startedAt = (await core.requestClock()).now().toISOString();
+          startTimer();
+          await tick();
+        }
+      } else if (b.action === 'stop') {
+        state.running = false;
+        stopTimer();
+      } else if (b.action !== undefined) {
+        throw new FestiError('BAD_REQUEST', 'action must be start or stop');
+      }
+      return { body: await status() };
+    },
+
+    demoSignIn: async (ctx) => {
+      core.localOnly();
+      const key = (ctx.body as { account?: unknown } | null)?.account as DemoAccountKey | undefined;
+      const a = ACCOUNTS.find((x) => x.key === key);
+      if (!a) throw new FestiError('BAD_REQUEST', 'Unknown demo account');
+      await ensureDemo();
+      return demoSession(core, a.userId);
+    },
+  };
+
+  return { handlers, tick, status, stop: () => { state.running = false; stopTimer(); } };
+}

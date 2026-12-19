@@ -20,6 +20,19 @@ function suite(label: string, make: (now: () => number) => KvStore) {
     await kv.delete(pk, 'a');
     assert.equal(await kv.get(pk, 'a'), null);
   });
+
+  test(`[${label}] putIfAbsent claims once; an expired item counts as absent`, async () => {
+    let now = Date.now();
+    const kv = make(() => now);
+    const pk = `claim#${now.toString(36)}${Math.random().toString(36).slice(2, 6)}`;
+    assert.equal(await kv.putIfAbsent(pk, 'x', { owner: 1 }), true);
+    assert.equal(await kv.putIfAbsent(pk, 'x', { owner: 2 }), false);
+    assert.deepEqual(await kv.get(pk, 'x'), { owner: 1 }, 'the first claim wins');
+    assert.equal(await kv.putIfAbsent(pk, 'y', { owner: 1 }, 30), true);
+    now += 31_000;
+    assert.equal(await kv.putIfAbsent(pk, 'y', { owner: 2 }, 30), true, 'expired claim can be retaken');
+    assert.deepEqual(await kv.get(pk, 'y'), { owner: 2 });
+  });
 }
 
 suite('memory kv', (now) => createMemoryKv(now));

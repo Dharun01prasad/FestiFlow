@@ -1,19 +1,17 @@
 #!/usr/bin/env node
-// One-command seeded solo demo: `npm run demo`.
+// One-command local platform: `npm run demo`.
 //
-// Starts the local API (in-memory store, real queue and simulation modules) and the web app,
-// then seeds the demo event so the presenter's first join is ticket C24:
-// C1-C23 are joined by synthetic guests and served through the real API with the sample
-// cocoa vendor. Nothing leaves this machine. Set DEMO_HOST=0.0.0.0 to reach the web app
-// from a phone on the same private Wi-Fi (never a public tunnel).
+// Starts the local API (in-memory store, real queue module) and the web app. Nothing is
+// seeded: sign up as an organiser to build your own event, or press "Simulation" in the app
+// to get a demo market with demo accounts and simulated visitors. DEMO_SIMULATE=1 starts the
+// simulation straight away. Nothing leaves this machine. Set DEMO_HOST=0.0.0.0 to reach the
+// web app from a phone on the same private Wi-Fi (never a public tunnel).
 import { spawn } from 'node:child_process';
 import { networkInterfaces } from 'node:os';
 
 const isWin = process.platform === 'win32';
 const npm = isWin ? 'npm.cmd' : 'npm';
 const API = 'http://127.0.0.1:3000';
-const EVENT = 'winter-market-2026';
-const SEED_SERVED = Number(process.env.DEMO_SERVED ?? 23);
 const host = process.env.DEMO_HOST ?? '127.0.0.1';
 
 const env = { ...process.env, FESTIFLOW_MODE: 'local-dev', FESTIFLOW_WATCH: '0' };
@@ -49,55 +47,26 @@ async function waitFor(url, ms = 60_000) {
   throw new Error(`Timed out waiting for ${url}`);
 }
 
-let n = 0;
-async function call(method, path, token, body) {
-  const r = await fetch(`${API}/api${path}`, {
-    method,
-    headers: { 'content-type': 'application/json', 'x-request-id': `demo-seed-${String(++n).padStart(4, '0')}`, ...(token ? { authorization: `Bearer ${token}` } : {}) },
-    body: body === undefined ? undefined : JSON.stringify(body),
-  });
-  const json = await r.json().catch(() => null);
-  if (!r.ok) throw new Error(`${method} ${path} -> ${r.status} ${json?.error?.code ?? ''} ${json?.error?.message ?? ''}`);
-  return json;
-}
-
 try {
   const health = await (await waitFor(`${API}/api/health`)).json();
-  if (health.modules?.queue !== 'real' || health.modules?.simulation !== 'real') throw new Error(`Expected real modules, got ${JSON.stringify(health.modules)}`);
+  if (health.modules?.queue !== 'real') throw new Error(`Expected the real queue module, got ${JSON.stringify(health.modules)}`);
   await waitFor('http://127.0.0.1:5173/');
-
-  const { event } = await call('GET', `/events/${EVENT}`);
-  const lanes = event.lanes.filter((l) => l.stallId === 'cocoa' && l.open).map((l) => l.id);
-  const vendor = await call('POST', '/sessions/staff', null, { code: 'demo-vendor-cocoa', eventId: EVENT });
-  const organiser = await call('POST', '/sessions/staff', null, { code: 'demo-organiser', eventId: EVENT });
-  const existing = await call('GET', `/events/${EVENT}/snapshot`, organiser.token);
-  const already = existing.snapshot.queues.find((q) => q.stallId === 'cocoa');
-  if (already && (already.waiting > 0 || already.called > 0)) throw new Error('The demo queue is not empty; restart the demo for a clean seed.');
-
-  for (let i = 0; i < SEED_SERVED; i++) {
-    const g = await call('POST', '/sessions/guest', null, { eventId: EVENT });
-    const j = await call('POST', `/events/${EVENT}/tickets`, g.token, { stallId: 'cocoa' });
-    const called = await call('POST', '/stalls/cocoa/next', vendor.token, { laneId: lanes[0] });
-    if (called.ticket?.id !== j.pass.ticket.id) throw new Error('Seed order mismatch');
-    await call('POST', `/tickets/${j.pass.ticket.id}/redeem`, vendor.token, { proof: j.proof });
+  if (process.env.DEMO_SIMULATE === '1') {
+    const r = await fetch(`${API}/api/demo/simulation`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ action: 'start' }) });
+    if (!r.ok) throw new Error(`Could not start the simulation: HTTP ${r.status}`);
   }
-
-  // A redeemed guest counts as "in service" for the lane's service time after handover.
-  // Move the local demo clock past that window so the seeded guests are finished, not in service.
-  const service = Math.max(...event.lanes.filter((l) => l.stallId === 'cocoa').map((l) => l.serviceSeconds));
-  await call('POST', '/demo/clock', organiser.token, { advanceSeconds: service + 5 });
-
   const lan = Object.values(networkInterfaces()).flat().find((a) => a && a.family === 'IPv4' && !a.internal && /^(10\.|192\.168\.|172\.(1[6-9]|2\d|3[01])\.)/.test(a.address))?.address;
   const base = host === '0.0.0.0' && lan ? `http://${lan}:5173` : 'http://localhost:5173';
   console.log(`
-FestiFlow seeded demo is running (local only, in-memory, real queue + simulation, seed 2026)
-  ${SEED_SERVED} synthetic guests were served, so the next guest to join cocoa is C${SEED_SERVED + 1}.
+FestiFlow is running locally (in-memory store, real queue engine). Nothing leaves this machine.
 
-  1. Visitor (phone-sized window or the Expo app):  ${base}/join/${EVENT}?stall=cocoa
-  2. Vendor, on another device or window:            ${base}/vendor   (choose "Cocoa vendor", then Call next guest)
-  3. Organiser cockpit:                              ${base}/organiser (choose "Organiser")
-  4. 1,000-visitor surge and paired comparison:      ${base}/venue
-  Script: docs/demo-script.md   Stop: Ctrl+C
+  Home:                 ${base}/
+  Simulation:           ${base}/simulation   (one click: demo market, demo accounts, simulated visitors)${process.env.DEMO_SIMULATE === '1' ? '  [started]' : ''}
+  Organiser sign-up:    ${base}/signup?as=organiser
+  Vendor desk:          ${base}/vendor
+  Visitor app:          ${base}/stalls
+
+  Guide: docs/user-guide.md   Stop: Ctrl+C
 `);
 } catch (e) {
   console.error(`Demo failed: ${e instanceof Error ? e.message : e}`);

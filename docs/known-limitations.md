@@ -2,7 +2,7 @@
 
 ## Not verified
 
-- **Android device and APK.** The build machine has no Android SDK or adb, so no APK has been built and no phone or emulator has been tested. What is verified: TypeScript, jest-expo component tests, the Android Hermes bundle (`expo export`), and the guest app's network path against the real API and the web vendor desk (`e2e/mobile-protocol.spec.ts`, from Node).
+- **Android device and APK.** The build machine has no Android SDK or adb, so no APK has been built and no phone or emulator has been tested. What is verified: TypeScript, jest-expo component tests, the Android Hermes bundle (`expo export`), and the guest app's network path against the real API (`e2e/mobile-protocol.spec.ts`, from Node).
 - **AWS in the cloud.** Nothing is deployed. The "AWS execution" is the real Lambda handler inside the official AWS Lambda runtime container via SAM CLI (`npm run aws:local`), and DynamoDB Local for storage. A hosted deployment needs Dharun's separate approval of plan and spend.
 - **Physical outcomes.** FestiFlow has not been run at a real market. No reduction in physical waiting, cold exposure or crowding has been measured.
 
@@ -11,9 +11,14 @@
 - **Not a crowd-safety system.** Zone counts come only from phones that opted in. They undercount by an unknown amount and are not a density or safety assessment.
 - **Staffing comparison model.** It assumes no new arrivals, no travel, and a fixed service time per guest per worker. Real service times vary, and the comparison shows its assumptions next to every result.
 - **Synthetic rehearsal.** The 1,000-visitor surge uses simultaneous entry, uniform stall choice, and fixed walking and service times. Long-tail waits extend beyond the 30-minute replay.
-- **Staff sign-in.** The sample codes and the staff codes minted for organiser-created events work only in local and demo modes, so event setup is a local feature in this build. A production deployment needs real staff identity (for example Cognito), which isn't implemented.
+- **Accounts are basic.** Email and password with scrypt hashing, HttpOnly session cookies, a 15-minute lock after 5 failed sign-ins. There is **no email verification, password reset, account deletion or 2FA**, and emails are never sent. A production deployment needs a managed identity service (for example Cognito).
+- **Legacy staff codes.** The pre-v2 sample codes (`demo-vendor-cocoa` and so on) and minted staff codes still sign in a stall or event session in local and demo modes. The Expo guest app and the protocol test use them. The web app uses accounts only.
+- **Guest app (Expo) is one pass.** The web visitor app holds up to 3 passes and accounts. The Expo app still uses the v1 single-pass flow (`/me/pass` returns the earliest pass) and has no sign-in.
+- **Simulation.** Local and demo modes only (refused in `aws` mode). It runs a timer in the API process, so it needs one long-running process (not Lambda). Its event, organisation and accounts are fixed and their password is public by design.
 - **Venue size.** Custom venues use the same 60 × 40 m grid as the sample (the simulation and venue renderers depend on it). Areas are rectangles in the editor.
-- **Rehearsals for custom events.** The organiser cockpit's sudden-crowd comparison works for any event. The 1,000-visitor time-stepped replay in the venue view runs on the sample market only.
+- **No staffing comparison or venue rehearsal on screen.** v2 removed the organiser cockpit comparison and the 1,000-visitor venue view from the web app. The comparison API (`/api/compare`) and `@festiflow/simulation` are unchanged and tested.
+- **Visitor list.** The organiser's visitor list covers people in a queue now and people who finished in the last two hours. There is no history export.
+- **Three passes per visitor.** One per stall, at most three at once, to stop one person holding places everywhere.
 - **Demo clock.** Local mode only. It shifts server time for every session on that server.
 
 ## Technical
@@ -22,6 +27,7 @@
 - **Stall history reads.** Listing a stall reads its full ticket history: 1,000 tickets take about 50 ms on DynamoDB Local. A long-running event would need archiving or a bounded index.
 - **Proof secret.** Every API process sharing a DynamoDB table must use the same `FESTIFLOW_PROOF_SECRET`. A mismatch makes lost-response join retries fail closed.
 - **Location edge cases.** A reading counts only if its whole accuracy disk is inside one zone, so guests near zone edges or with poor GPS are not counted. Zone sharing needs the venue anchor (`FESTIFLOW_VENUE_ANCHOR`).
-- **Event edits.** An update checks the event version, but the version check and the write are separate key-value operations. Two organisers saving the same event at the same instant on separate API processes could lose one change.
-- **Isometric view.** It needs WebGL. Without it, or after a lost context, the view is drawn in 2D and the page says so. The isometric blocks are schematic and not to scale.
+- **Event edits.** An update checks the event version, but the version check and the write are separate key-value operations. Two organisers saving the same event (or a vendor changing counters) at the same instant on separate API processes could lose one change.
+- **Organiser lists scan.** The overview and visitor list read every stall's ticket history on each refresh. Fine for a market; a large festival would need an index.
+- **Camera scanning.** Browsers only open the camera on `https://` or `localhost`. On a plain-HTTP LAN address the scanner says so and offers the typed code or link instead.
 - **IPv6 plain HTTP.** The guest app allows plain HTTP only to private IPv4, emulator and loopback hosts. IPv6 private addresses need HTTPS.

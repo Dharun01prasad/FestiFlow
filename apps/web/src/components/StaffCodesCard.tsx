@@ -1,34 +1,60 @@
 /**
- * Printable sheet for an event: a join QR per queue stall (for guests) and the staff codes
- * (for vendors and organisers). Staff codes are secrets: hand each vendor only their own.
+ * An event's join kit: a printable join QR per queue stall (for guests) and the invite codes
+ * (for vendors and co-organisers). Invite codes are secrets: give each vendor only their own.
  */
 import { useState } from 'react';
 import type { FestiEvent, StaffCode } from '@festiflow/contracts';
 import { QrImage } from './QrImage.tsx';
+import { Icon } from './ui/index.tsx';
 
-export function StaffCodesCard({ event, codes, notice }: { event: FestiEvent; codes: StaffCode[] | null; notice?: string | null }) {
+export function useCopy() {
   const [copied, setCopied] = useState<string | null>(null);
-  const origin = window.location.origin;
-  const joinUrl = (stallId: string) => `${origin}/join/${encodeURIComponent(event.id)}?stall=${encodeURIComponent(stallId)}`;
-  const queueStalls = event.stalls.filter((s) => s.kind === 'queue');
-
-  async function copy(code: string) {
+  async function copy(text: string) {
     try {
-      await navigator.clipboard.writeText(code);
-      setCopied(code);
-      setTimeout(() => setCopied((c) => (c === code ? null : c)), 2000);
+      await navigator.clipboard.writeText(text);
+      setCopied(text);
+      setTimeout(() => setCopied((c) => (c === text ? null : c)), 2000);
     } catch {
       setCopied(null);
     }
   }
+  return { copied, copy };
+}
+
+export function StaffCodesCard({ event, codes, notice }: { event: FestiEvent; codes: StaffCode[] | null; notice?: string | null }) {
+  const { copied, copy } = useCopy();
+  const origin = window.location.origin;
+  const joinUrl = (stallId: string) => `${origin}/join/${encodeURIComponent(event.id)}?stall=${encodeURIComponent(stallId)}`;
+  const queueStalls = event.stalls.filter((s) => s.kind === 'queue');
 
   return (
     <div className="stack">
       {notice && <p className="banner-ok" role="status">{notice}</p>}
+      <section className="card no-print">
+        <div className="card-head"><h2>Invite codes</h2></div>
+        <p className="fine">Each vendor creates an account at <code>{origin}/signup?as=vendor</code> with their stall's code; it links them to that stall. A co-organiser uses the organiser code. Treat codes like passwords.</p>
+        {codes === null ? <p className="muted">Loading…</p> : codes.length === 0 ? <p className="muted">No invite codes for this event.</p> : (
+          <div className="table-scroll">
+            <table className="data">
+              <thead><tr><th scope="col">For</th><th scope="col">Code</th><th scope="col"><span className="sr-only">Copy</span></th></tr></thead>
+              <tbody>
+                {codes.map((c) => (
+                  <tr key={c.code}>
+                    <th scope="row">{c.label}</th>
+                    <td><code className="staff-code" data-testid={`code-${c.role}-${c.stallId ?? 'all'}`}>{c.code}</code></td>
+                    <td className="right"><button type="button" className="sm" onClick={() => void copy(c.code)}><Icon name={copied === c.code ? 'check' : 'copy'} size={16} /> {copied === c.code ? 'Copied' : 'Copy'}</button></td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
+      </section>
+
       <section className="card print-sheet">
-        <div className="section-head no-print">
-          <h3>Join codes for guests</h3>
-          <button type="button" onClick={() => window.print()}>Print</button>
+        <div className="card-head no-print">
+          <h2>Join QR codes</h2>
+          <button type="button" className="sm" onClick={() => window.print()}><Icon name="print" size={16} /> Print</button>
         </div>
         <p className="fine no-print">Print one per stall and put it where people queue. Guests scan it with their phone camera; no app or account needed.</p>
         <div className="join-grid">
@@ -41,25 +67,6 @@ export function StaffCodesCard({ event, codes, notice }: { event: FestiEvent; co
           ))}
         </div>
         <p className="fine">{event.name} · tickets start with {queueStalls.map((s) => `${s.ticketPrefix} (${s.name})`).join(', ')}</p>
-      </section>
-
-      <section className="card no-print">
-        <h3>Staff codes</h3>
-        <p className="fine">Vendors open <code>{origin}/vendor</code> and type their code. Organisers sign in at <code>{origin}/organiser</code>. Treat these like passwords: give each vendor only their own stall's code.</p>
-        {codes === null ? <p className="muted">Loading…</p> : codes.length === 0 ? <p className="muted">No staff codes are available for this event in this mode.</p> : (
-          <table className="data">
-            <thead><tr><th scope="col">For</th><th scope="col">Code</th><th scope="col"><span className="sr-only">Copy</span></th></tr></thead>
-            <tbody>
-              {codes.map((c) => (
-                <tr key={c.code}>
-                  <th scope="row">{c.label}</th>
-                  <td><code className="staff-code" data-testid={`code-${c.role}-${c.stallId ?? 'all'}`}>{c.code}</code></td>
-                  <td><button type="button" onClick={() => void copy(c.code)}>{copied === c.code ? 'Copied' : 'Copy'}</button></td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        )}
       </section>
     </div>
   );

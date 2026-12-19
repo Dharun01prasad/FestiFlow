@@ -1,0 +1,300 @@
+// Platform (contract 2.0): accounts, organisations, several passes, vendor desk, organiser lists, simulation.
+// Runs against the real queue and simulation modules.
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { createManualClock, makeWinterMarketEvent, setupFromEvent } from '@festiflow/contracts';
+import type { EventSetup } from '@festiflow/contracts';
+import { queueModule } from '@festiflow/queue';
+import { simulationModule } from '@festiflow/simulation';
+import { createApp } from '../src/app.ts';
+import { createMemoryKv } from '../src/kv.ts';
+
+function make(mode: 'local-dev' | 'aws' = 'local-dev') {
+  const clock = createManualClock('2026-12-19T18:00:00.000Z');
+  let seed = 42;
+  const random = () => { seed = (seed * 1103515245 + 12345) % 2 ** 31; return seed / 2 ** 31; };
+  const app = createApp({
+    mode, queue: queueModule, simulation: simulationModule, moduleKinds: { queue: 'real', simulation: 'real' },
+    queueStore: queueModule.createMemoryQueueStore(), kv: createMemoryKv(() => clock.now().getTime()), baseClock: clock,
+    simulationTickMs: 0, random,
+  });
+  let n = 0;
+  async function call(method: string, path: string, o: { token?: string; body?: unknown; cookie?: string; role?: string; headers?: Record<string, string> } = {}) {
+    const res = await app({
+      method, path,
+      headers: {
+        'x-request-id': `req-${++n}-abcdefgh`,
+        ...(o.token ? { authorization: `Bearer ${o.token}` } : {}),
+        ...(o.cookie ? { cookie: o.cookie } : {}),
+        ...(o.role ? { 'x-festiflow-role': o.role } : {}),
+        ...o.headers,
+      },
+      body: o.body === undefined ? null : JSON.stringify(o.body),
+    });
+    return { status: res.status, headers: res.headers, json: JSON.parse(res.body) };
+  }
+  return { app, call, clock };
+}
+type H = ReturnType<typeof make>;
+
+function setup(): EventSetup {
+  const s = setupFromEvent(makeWinterMarketEvent('template'));
+  return {
+    ...s, name: 'Harbour Night Market', trainedWorkers: 4,
+    stalls: [
+      { id: 'dumplings', name: 'Dumplings', ticketPrefix: 'D', kind: 'queue', zoneId: 'z-cocoa', lanes: [
+        { id: 'dumplings-1', name: 'Counter 1', open: true, serviceSeconds: 60 },
+        { id: 'dumplings-2', name: 'Counter 2', open: false, serviceSeconds: 60 },
+      ] },
+      { id: 'cider', name: 'Hot cider', ticketPrefix: 'H', kind: 'queue', zoneId: 'z-photos', lanes: [{ id: 'cider-1', name: 'Cider tap', open: true, serviceSeconds: 30 }] },
+      { id: 'library', name: 'Library', ticketPrefix: 'Y', kind: 'activity', zoneId: 'z-postcards', lanes: [] },
+      { id: 'stage-tent', name: 'Stage tent', ticketPrefix: 'F', kind: 'activity', zoneId: 'z-stage', lanes: [] },
+    ],
+    geo: null,
+  };
+}
+
+async function signUp(h: H, body: Record<string, unknown>) {
+  const r = await h.call('POST', '/api/auth/signup', { body: { password: 'snowflake-42', ...body } });
+  assert.equal(r.status, 201, JSON.stringify(r.json));
+  return r.json as { token: string; account: { id: string; orgId: string | null; stallId: string | null; eventId: string | null } };
+}
+
+async function world(h: H) {
+  const org = await signUp(h, { role: 'organiser', name: 'Maya', email: 'maya@harbour.example', organisation: 'Harbour Events' });
+  const created = await h.call('POST', '/api/events', { token: org.token, body: setup() });
+  assert.equal(created.status, 201, JSON.stringify(created.json));
+  const eventId = created.json.event.id as string;
+  const inviteFor = (stallId: string) => created.json.staffCodes.find((c: { stallId: string | null }) => c.stallId === stallId).code as string;
+  const vendor = await signUp(h, { role: 'vendor', name: 'Dev', email: 'dev@harbour.example', inviteCode: inviteFor('dumplings').toLowerCase() });
+  return { org, eventId, inviteFor, vendor };
+}
+
+test('organiser sign-up creates an organisation; email is unique per role; sign-in checks the password', async () => {
+  const h = make();
+  const org = await signUp(h, { role: 'organiser', name: 'Maya', email: 'Maya@Harbour.example ', organisation: 'Harbour Events' });
+  assert.ok(org.account.orgId);
+  const dup = await h.call('POST', '/api/auth/signup', { body: { role: 'organiser', name: 'M', email: 'maya@harbour.example', password: 'another-pass', organisation: 'Other' } });
+  assert.equal(dup.status, 400);
+  assert.match(dup.json.error.message, /already/);
+  // The same email can hold a visitor account.
+  await signUp(h, { role: 'visitor', name: 'Maya', email: 'maya@harbour.example' });
+  assert.equal((await h.call('POST', '/api/auth/signup', { body: { role: 'organiser', name: 'X', email: 'x@y.z', password: 'short', organisation: 'Org' } })).status, 400);
+  const bad = await h.call('POST', '/api/auth/signin', { body: { role: 'organiser', email: 'maya@harbour.example', password: 'wrong-password' } });
+  assert.equal(bad.status, 401);
+  const ok = await h.call('POST', '/api/auth/signin', { body: { role: 'organiser', email: 'MAYA@harbour.example', password: 'snowflake-42' } });
+  assert.equal(ok.status, 200);
+  assert.match(ok.headers['set-cookie']!, /^ff_session_org=/);
+  assert.equal(ok.json.account.orgName, 'Harbour Events');
+  assert.ok(!JSON.stringify(ok.json).includes('passwordHash'));
+  const overview = await h.call('GET', '/api/org', { token: ok.json.token });
+  assert.equal(overview.json.org.name, 'Harbour Events');
+  assert.deepEqual(overview.json.events, []);
+});
+
+test('sign-in locks for 15 minutes after five wrong passwords', async () => {
+  const h = make();
+  await signUp(h, { role: 'visitor', name: 'Ira', email: 'ira@example.org' });
+  for (let i = 0; i < 5; i++) assert.equal((await h.call('POST', '/api/auth/signin', { body: { role: 'visitor', email: 'ira@example.org', password: 'nope-nope' } })).status, 401);
+  const locked = await h.call('POST', '/api/auth/signin', { body: { role: 'visitor', email: 'ira@example.org', password: 'snowflake-42' } });
+  assert.equal(locked.status, 403);
+  h.clock.advanceSeconds(15 * 60 + 1);
+  assert.equal((await h.call('POST', '/api/auth/signin', { body: { role: 'visitor', email: 'ira@example.org', password: 'snowflake-42' } })).status, 200);
+});
+
+test('one browser holds visitor, vendor and organiser sessions in separate cookies', async () => {
+  const h = make();
+  const { org, vendor } = await world(h);
+  const visitor = await signUp(h, { role: 'visitor', name: 'Vik', email: 'vik@example.org' });
+  const cookie = `ff_session=${visitor.token}; ff_session_vendor=${vendor.token}; ff_session_org=${org.token}`;
+  const as = async (role: string) => (await h.call('GET', '/api/me', { cookie, role })).json;
+  assert.equal((await as('guest')).account.name, 'Vik');
+  assert.equal((await as('vendor')).account.stallName, 'Dumplings');
+  assert.equal((await as('organiser')).account.orgName, 'Harbour Events');
+  // Role-specific endpoints read their own cookie whatever the header says.
+  assert.equal((await h.call('GET', '/api/desk', { cookie })).status, 200);
+  assert.equal((await h.call('GET', '/api/org', { cookie })).status, 200);
+  assert.equal((await h.call('GET', '/api/me/passes', { cookie })).status, 200);
+});
+
+test('a vendor needs a valid invite code and only sees their own stall', async () => {
+  const h = make();
+  const { eventId, vendor } = await world(h);
+  assert.equal(vendor.account.stallId, 'dumplings');
+  assert.equal(vendor.account.eventId, eventId);
+  const bad = await h.call('POST', '/api/auth/signup', { body: { role: 'vendor', name: 'Z', email: 'z@example.org', password: 'snowflake-42', inviteCode: 'VEN-0000-0000-0000' } });
+  assert.equal(bad.status, 400);
+  const desk = await h.call('GET', '/api/desk', { token: vendor.token });
+  assert.equal(desk.json.stall.id, 'dumplings');
+  assert.equal(desk.json.waiting, 0);
+  assert.equal((await h.call('POST', '/api/stalls/cider/next', { token: vendor.token, body: { laneId: 'cider-1' } })).status, 403);
+});
+
+test('visitors hold up to three passes, one per stall; proofs stay with the owner until used', async () => {
+  const h = make();
+  const { eventId, vendor, org } = await world(h);
+  const second = await h.call('POST', '/api/events', { token: org.token, body: { ...setup(), name: 'Second market' } });
+  const v = await signUp(h, { role: 'visitor', name: 'Vik', email: 'vik@example.org' });
+  const join = (ev: string, stallId: string) => h.call('POST', `/api/events/${ev}/tickets`, { token: v.token, body: { stallId } });
+  const d = await join(eventId, 'dumplings');
+  assert.equal(d.status, 201);
+  assert.equal((await join(eventId, 'cider')).status, 201);
+  assert.equal((await join(eventId, 'dumplings')).json.error.code, 'ALREADY_ACTIVE');
+  assert.equal((await join(second.json.event.id, 'cider')).status, 201);
+  const fourth = await join(second.json.event.id, 'dumplings');
+  assert.equal(fourth.json.error.code, 'ALREADY_ACTIVE');
+  assert.match(fourth.json.error.message, /3 passes/);
+
+  const mine = await h.call('GET', '/api/me/passes', { token: v.token });
+  assert.equal(mine.json.passes.length, 3);
+  assert.equal(mine.json.passes[0].proof, d.json.proof);
+  assert.equal(mine.json.passes[0].stallName, 'Dumplings');
+  // Another visitor cannot see or cancel these passes.
+  const other = await signUp(h, { role: 'visitor', name: 'Ola', email: 'ola@example.org' });
+  assert.equal((await h.call('GET', '/api/me/passes', { token: other.token })).json.passes.length, 0);
+  assert.equal((await h.call('POST', `/api/tickets/${d.json.pass.ticket.id}/cancel`, { token: other.token, body: {} })).status, 403);
+
+  // Called and redeemed: the pass and its stored proof are gone.
+  const called = await h.call('POST', '/api/stalls/dumplings/next', { token: vendor.token, body: { laneId: 'dumplings-1' } });
+  assert.equal(called.json.ticket.number, 'D1');
+  const view = (await h.call('GET', '/api/me/passes', { token: v.token })).json.passes[0];
+  assert.equal(view.pass.ticket.status, 'called');
+  assert.equal(view.counterName, 'Counter 1');
+  assert.equal((await h.call('POST', `/api/tickets/${d.json.pass.ticket.id}/redeem`, { token: vendor.token, body: { proof: view.proof } })).json.ticket.status, 'redeemed');
+  const after = await h.call('GET', '/api/me/passes', { token: v.token });
+  assert.equal(after.json.passes.length, 2);
+  assert.ok(!JSON.stringify(after.json).includes(d.json.proof));
+  // With a pass used, a new stall can be joined again.
+  assert.equal((await join(second.json.event.id, 'dumplings')).status, 201);
+});
+
+test('vendor desk: pause, closing time, delay and counters shape what visitors see', async () => {
+  const h = make();
+  const { eventId, vendor } = await world(h);
+  const g = (await h.call('POST', '/api/sessions/guest', { body: {} })).json.token as string;
+  const g2 = (await h.call('POST', '/api/sessions/guest', { body: {} })).json.token as string;
+  await h.call('POST', `/api/events/${eventId}/tickets`, { token: g, body: { stallId: 'dumplings' } });
+  await h.call('POST', `/api/events/${eventId}/tickets`, { token: g2, body: { stallId: 'dumplings' } });
+
+  // Running 5 minutes behind: added to every estimate.
+  let desk = await h.call('PUT', '/api/desk', { token: vendor.token, body: { delaySeconds: 300, note: 'Cash only' } });
+  assert.equal(desk.status, 200, JSON.stringify(desk.json));
+  const pass = (await h.call('GET', '/api/me/passes', { token: g2 })).json.passes[0];
+  assert.equal(pass.pass.ahead, 1);
+  assert.equal(pass.pass.etaSeconds, 60 + 300);
+  assert.equal(pass.ops.note, 'Cash only');
+  let status = (await h.call('GET', `/api/events/${eventId}/status`)).json.stalls.find((s: { stallId: string }) => s.stallId === 'dumplings');
+  assert.equal(status.estWaitSeconds, 2 * 60 + 300);
+
+  // Paused: people waiting keep their place, nobody new joins.
+  await h.call('PUT', '/api/desk', { token: vendor.token, body: { paused: true } });
+  const g3 = (await h.call('POST', '/api/sessions/guest', { body: {} })).json.token as string;
+  const refused = await h.call('POST', `/api/events/${eventId}/tickets`, { token: g3, body: { stallId: 'dumplings' } });
+  assert.equal(refused.status, 400);
+  assert.match(refused.json.error.message, /Paused/);
+  await h.call('PUT', '/api/desk', { token: vendor.token, body: { paused: false, delaySeconds: 0 } });
+
+  // Two waiting at 60 s on one counter: someone joining now is served around 18:02, after a 18:01:30 close.
+  await h.call('PUT', '/api/desk', { token: vendor.token, body: { closesAt: '2026-12-19T18:01:30.000Z' } });
+  status = (await h.call('GET', `/api/events/${eventId}/status`)).json.stalls.find((s: { stallId: string }) => s.stallId === 'dumplings');
+  assert.equal(status.accepting, false);
+  assert.match(status.closedReason, /Last orders/);
+  await h.call('PUT', '/api/desk', { token: vendor.token, body: { closesAt: null } });
+
+  // Open the second counter and speed up: the event changes version and the wait halves.
+  desk = await h.call('PUT', '/api/desk', { token: vendor.token, body: { openLaneIds: ['dumplings-1', 'dumplings-2'], serviceSeconds: 40 } });
+  assert.equal(desk.status, 200, JSON.stringify(desk.json));
+  assert.deepEqual(desk.json.lanes.map((l: { open: boolean; serviceSeconds: number }) => [l.open, l.serviceSeconds]), [[true, 40], [true, 40]]);
+  assert.equal(desk.json.estClearSeconds, 40);
+  const ev = (await h.call('GET', `/api/events/${eventId}`)).json.event;
+  assert.equal(ev.version, 2);
+  // Trained staff limit: 4 trained, cider uses 1, dumplings 2; fine. A bad counter id is refused.
+  assert.equal((await h.call('PUT', '/api/desk', { token: vendor.token, body: { openLaneIds: ['cider-1'] } })).status, 400);
+  assert.equal((await h.call('PUT', '/api/desk', { token: vendor.token, body: { delaySeconds: -5 } })).status, 400);
+});
+
+test('advice points to the nearest warm place, not the first one listed', async () => {
+  const h = make();
+  const { eventId } = await world(h);
+  const g = (await h.call('POST', '/api/sessions/guest', { body: {} })).json.token as string;
+  for (let i = 0; i < 6; i++) {
+    const t = (await h.call('POST', '/api/sessions/guest', { body: {} })).json.token as string;
+    await h.call('POST', `/api/events/${eventId}/tickets`, { token: t, body: { stallId: 'dumplings' } });
+  }
+  await h.call('POST', `/api/events/${eventId}/tickets`, { token: g, body: { stallId: 'dumplings' } });
+  const p = (await h.call('GET', '/api/me/passes', { token: g })).json.passes[0];
+  // The library is listed first, but from the dumplings area the stage tent is nearer (90 s vs 120 s each way).
+  assert.equal(p.activityName, 'Stage tent');
+  assert.equal(p.pass.advice.activityStallId, 'stage-tent');
+  assert.equal(p.pass.advice.kind, 'roam');
+});
+
+test('organiser sees vendors, invite codes and visitors; removing a vendor ends their access', async () => {
+  const h = make();
+  const { org, eventId, vendor } = await world(h);
+  const visitor = await signUp(h, { role: 'visitor', name: 'Vik', email: 'vik@example.org' });
+  await h.call('POST', `/api/events/${eventId}/tickets`, { token: visitor.token, body: { stallId: 'cider' } });
+  const anon = (await h.call('POST', '/api/sessions/guest', { body: {} })).json.token as string;
+  await h.call('POST', `/api/events/${eventId}/tickets`, { token: anon, body: { stallId: 'cider' } });
+
+  const vendors = await h.call('GET', '/api/org/vendors', { token: org.token });
+  assert.deepEqual(vendors.json.vendors.map((v: { name: string; stallName: string }) => `${v.name}@${v.stallName}`), ['Dev@Dumplings']);
+  assert.ok(vendors.json.inviteCodes.some((c: { stallId: string }) => c.stallId === 'cider'));
+  const visitors = await h.call('GET', '/api/org/visitors', { token: org.token });
+  assert.deepEqual(visitors.json.visitors.map((v: { number: string; visitor: string }) => `${v.number}:${v.visitor}`), ['H1:Vik', 'H2:Guest']);
+  const overview = await h.call('GET', '/api/org', { token: org.token });
+  assert.equal(overview.json.totals.waiting, 2);
+  assert.equal(overview.json.totals.vendors, 1);
+
+  // Another organisation cannot see or remove them.
+  const rival = await signUp(h, { role: 'organiser', name: 'R', email: 'r@example.org', organisation: 'Rival' });
+  assert.equal((await h.call('DELETE', `/api/org/vendors/${vendor.account.id}`, { token: rival.token })).status, 404);
+  assert.equal((await h.call('GET', `/api/events/${eventId}/snapshot`, { token: rival.token })).status, 403);
+
+  assert.equal((await h.call('DELETE', `/api/org/vendors/${vendor.account.id}`, { token: org.token })).status, 200);
+  assert.equal((await h.call('GET', '/api/desk', { token: vendor.token })).status, 401);
+  assert.equal((await h.call('GET', '/api/org/vendors', { token: org.token })).json.vendors.length, 0);
+});
+
+test('simulation: demo accounts, simulated visitors joining and being served, labelled as simulated', async () => {
+  const h = make();
+  const start = await h.call('POST', '/api/demo/simulation', { body: { action: 'start' } });
+  assert.equal(start.status, 200, JSON.stringify(start.json));
+  assert.equal(start.json.running, true);
+  assert.deepEqual(start.json.accounts.map((a: { key: string }) => a.key), ['organiser', 'vendor-cocoa', 'vendor-photos', 'visitor']);
+  for (let i = 0; i < 120; i++) {
+    h.clock.advanceSeconds(2);
+    await h.app.simulation.tick();
+  }
+  const s = (await h.call('GET', '/api/demo/simulation')).json;
+  assert.ok(s.stats.joined > 10, JSON.stringify(s.stats));
+  assert.ok(s.stats.served > 5, JSON.stringify(s.stats));
+  assert.ok(s.stats.waitingNow > 0);
+
+  // The demo accounts work like real ones.
+  const organiser = await h.call('POST', '/api/demo/signin', { body: { account: 'organiser' } });
+  assert.match(organiser.headers['set-cookie']!, /^ff_session_org=/);
+  const overview = await h.call('GET', '/api/org', { token: organiser.json.token });
+  assert.equal(overview.json.events[0].id, 'winter-market-live');
+  assert.equal(overview.json.events[0].stalls.filter((x: { kind: string }) => x.kind === 'queue').length, 3);
+  const visitors = await h.call('GET', '/api/org/visitors', { token: organiser.json.token });
+  assert.ok(visitors.json.visitors.every((v: { simulated: boolean; visitor: string }) => v.simulated && v.visitor === 'Simulated visitor'));
+  const cocoa = await h.call('POST', '/api/demo/signin', { body: { account: 'vendor-cocoa' } });
+  assert.equal((await h.call('GET', '/api/desk', { token: cocoa.json.token })).json.stall.name, 'Hot cocoa');
+  const pw = await h.call('POST', '/api/auth/signin', { body: { role: 'visitor', email: 'visitor@demo.festiflow', password: 'winter-demo-2026' } });
+  assert.equal(pw.status, 200);
+  const me = await h.call('POST', '/api/events/winter-market-live/tickets', { token: pw.json.token, body: { stallId: 'bakery' } });
+  assert.equal(me.status, 201, JSON.stringify(me.json));
+
+  const stop = await h.call('POST', '/api/demo/simulation', { body: { action: 'stop' } });
+  assert.equal(stop.json.running, false);
+});
+
+test('aws mode refuses the simulation and demo sign-in', async () => {
+  const h = make('aws');
+  assert.equal((await h.call('POST', '/api/demo/simulation', { body: { action: 'start' } })).status, 403);
+  assert.equal((await h.call('POST', '/api/demo/signin', { body: { account: 'organiser' } })).status, 403);
+  const s = await h.call('GET', '/api/demo/simulation');
+  assert.equal(s.json.available, false);
+  assert.deepEqual(s.json.accounts, []);
+});

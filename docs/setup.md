@@ -23,7 +23,7 @@ npx playwright install chromium && npm run test:e2e
 
 | Command | What it starts |
 |---|---|
-| `npm run demo` | Seeded solo demo: API and web, real modules, 23 guests already served, so the next cocoa join is C24. `DEMO_HOST=0.0.0.0` exposes the web app on your private LAN. |
+| `npm run demo` | API and web with real modules and an in-memory store. `DEMO_SIMULATE=1` starts the simulation too. `DEMO_HOST=0.0.0.0` exposes the web app on your private LAN. |
 | `npm run dev` | API (:3000) and web (:5173) with an empty in-memory store. `WEB_HOST=0.0.0.0` for LAN. |
 | `npm run mobile` | Expo dev server for `apps/mobile` (run `npm ci` in `apps/mobile` first). |
 | `npm run bench` | Reproducible benchmark (see [benchmark.md](benchmark.md)). |

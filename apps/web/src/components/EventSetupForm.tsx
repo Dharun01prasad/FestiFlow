@@ -5,8 +5,8 @@
  */
 import { useMemo, useState } from 'react';
 import { SETUP_LIMITS } from '@festiflow/contracts';
-import type { FestiEvent, SessionPrincipal, StaffCode, StallKind, ZoneKind } from '@festiflow/contracts';
-import { api, data } from '../lib/api.ts';
+import type { FestiEvent, StaffCode, StallKind, ZoneKind } from '@festiflow/contracts';
+import { orgApi as api, data } from '../lib/api.ts';
 import { describeError, errorCode } from '../lib/errors.ts';
 import {
   autoWalkSeconds, clampArea, guestRoutes, newId, overlappingAreas, problem, toSetup, walkKey, walkSeconds,
@@ -31,7 +31,7 @@ const minutes = (s: number) => Math.round((s / 60) * 100) / 100;
 const fromMinutes = (m: number) => Math.round(m * 60);
 
 export type SaveResult =
-  | { kind: 'created'; event: FestiEvent; staffCodes: StaffCode[]; principal: SessionPrincipal }
+  | { kind: 'created'; event: FestiEvent; staffCodes: StaffCode[] }
   | { kind: 'updated'; event: FestiEvent; staffCodes: StaffCode[] };
 
 export function EventSetupForm({ initial, existing, onSaved, onCancel }: {
@@ -112,7 +112,7 @@ export function EventSetupForm({ initial, existing, onSaved, onCancel }: {
       } else {
         const r = await data(api.createEvent(body));
         setDirty(false);
-        onSaved({ kind: 'created', event: r.event, staffCodes: r.staffCodes, principal: r.principal });
+        onSaved({ kind: 'created', event: r.event, staffCodes: r.staffCodes });
       }
     } catch (e) {
       setError({ message: describeError(e), conflict: errorCode(e) === 'VERSION_CONFLICT' });
@@ -126,7 +126,7 @@ export function EventSetupForm({ initial, existing, onSaved, onCancel }: {
       <section className="card setup-head">
         <div>
           <h2>{existing ? `Edit ${existing.name}` : 'Set up a new event'}</h2>
-          <p className="fine">{existing ? `Version ${existing.version}. Changes apply to guests on their next refresh. Stalls with guests waiting can't be removed.` : 'Describe your venue, stalls and staff. You get printable join codes and staff codes when you save.'}</p>
+          <p className="fine">{existing ? `Version ${existing.version}. Changes apply to guests on their next refresh. Stalls with guests waiting can't be removed.` : 'Describe your venue, stalls and staff. When you save you get a join QR for each stall and an invite code for each vendor.'}</p>
         </div>
       </section>
 
@@ -193,7 +193,7 @@ export function EventSetupForm({ initial, existing, onSaved, onCancel }: {
             </div>
             <p className="fine">
               <strong>{openCounters}</strong> open counter{openCounters === 1 ? '' : 's'} need {openCounters} of your {form.trainedWorkers} trained staff.
-              The organiser cockpit compares moving the others between queues.
+              Vendors can open more counters from their desk while trained staff are free.
               A called guest has the call window to reach the counter; the buffer is extra time added to every walk back.
             </p>
           </section>
@@ -208,7 +208,7 @@ export function EventSetupForm({ initial, existing, onSaved, onCancel }: {
             <button type="button" onClick={() => addStall('activity')}>+ Warm place to wait</button>
           </span>
         </div>
-        <p className="fine">A queue stall hands out tickets. A warm place to wait (an activity) is where guests can go while they wait; FestiFlow tells them when to head back. Guests are pointed to the <strong>first</strong> warm place in this list, so keep it in its own area.</p>
+        <p className="fine">A queue stall hands out tickets. A warm place to wait (an activity) is where guests can go while they wait; FestiFlow tells them when to head back. Each guest is pointed to the warm place nearest their stall (by walking time), so give it its own area.</p>
         <div className="table-scroll">
           <table className="data setup-table">
             <thead>

@@ -14,6 +14,7 @@ Read this before any Git write. It is the source of truth for branches, path own
 - Never edit another owner's files to unblock yourself. That includes `package.json`, lockfiles, configs, contracts and the conformance suite. Ask in a PR comment or a repo issue instead. Dependency requests go to the lead.
 - CI runs `node scripts/check-ownership.mjs` on every PR. A violation fails the PR.
 - UI, API, AWS/SAM and mobile work stay with the lead. They are never delegated.
+- **Current mode (from v1.1.0):** Dharun has paused the Codex workers, and the lead works alone. Ownership is unchanged: the lead still doesn't edit `packages/queue/{src,test}` or `packages/simulation/{src,test}`, and the platform is built on their existing ports.
 
 ## Branches, PRs and merges
 
@@ -84,7 +85,7 @@ docker compose -f infra/docker-compose.yml up -d                  # DynamoDB Loc
 
 - `src/types.ts`: domain types (Event, Zone, Stall, Lane, Ticket, Pass, Snapshot, Plan, Comparison, Observation, simulation frames). ISO UTC timestamps, durations in seconds, and an envelope of `eventId, version, source (live|rehearsal), seed, sampledAt`.
 - `src/ports.ts`: **the interfaces workers implement** (`QueueModule`, `SimulationModule`, `QueueStore`) and the exact behavioural rules in doc comments.
-- `src/routes.ts`: HTTP routes under `/api`, headers and request/response bodies. Revision 1.1 adds lead-only routes (sessions, `/me`, event info, the vendor's called list, observation withdrawal and the local demo clock). Revision 1.2 adds organiser event setup (`POST /events`, `PUT /events/{id}`, `GET /events/{id}/staff-codes`, `DELETE /sessions/current`) with `src/setup.ts` (`EventSetup`, `parseEventSetup`, `eventFromSetup`). Worker ports are unchanged; the seeded fixture events stay read-only.
+- `src/routes.ts`: HTTP routes under `/api`, headers and request/response bodies. Revision 1.1 adds lead-only routes (sessions, `/me`, event info, the vendor's called list, observation withdrawal and the local demo clock). Revision 1.2 adds organiser event setup (`POST /events`, `PUT /events/{id}`, `GET /events/{id}/staff-codes`, `DELETE /sessions/current`) with `src/setup.ts` (`EventSetup`, `parseEventSetup`, `eventFromSetup`). Worker ports are unchanged; the seeded fixture events stay read-only. **Revision 2.0** (`src/platform.ts`) adds accounts, organisations, per-role session cookies, several passes per visitor, stall operations, the vendor desk, organiser lists and the local simulation. It changes some lead-only response shapes (`/me`, `POST /events`). Queue and simulation ports are unchanged, and the Expo app's v1 routes still work.
 - `src/errors.ts`: `FestiError` codes mapped to HTTP status. Unimplemented code throws `NOT_IMPLEMENTED` and never returns fake data.
 - `src/fixtures.ts`: frozen fixtures, listed below.
 
@@ -109,7 +110,7 @@ Changes after the tag need a versioned replacement (`CONTRACT_VERSION` bump) ann
 ## Demo and data rules
 
 - One laptop: guest, vendor and organiser browser contexts, plus an Android emulator or a phone on a trusted LAN. A phone cannot reach the laptop's `localhost`. Use the emulator host `10.0.2.2` or a private LAN address. Never use a public tunnel for guest data.
-- Synthetic (rehearsal) traffic never enters live queues. Opt-in observations, queue counts and synthetic visitors stay separate and labelled.
+- Synthetic traffic never enters a real event's queues. The local simulation runs only on its own event (`winter-market-live`, labelled "simulation"), and its visitors are labelled "Simulated visitor" everywhere. Opt-in observations, queue counts and synthetic visitors stay separate and labelled.
 - Location is opt-in, foreground only, and reduced to a zone **on the device**. No coordinates are uploaded and no trails are shown. Observations expire after 60 s. Guests who deny location keep every queue function.
 - This is not a crowd-safety assessment. Never claim measured savings without measuring physical waiting.
 - CI and tests use fixtures only. No cloud calls, no paid resources and no secrets in the repo. Use `.env.example` for configuration shape.

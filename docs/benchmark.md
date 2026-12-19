@@ -9,7 +9,6 @@ FESTIFLOW_BENCH_RUNS=20 npm run bench                             # more runs
 `scripts/bench.ts` prints one JSON report on stdout and a short summary on stderr. It combines:
 
 - **Simulation** (`benchmarkSimulation` from `@festiflow/simulation`): `simulate` with 1,000 visitors over 1,800 s at 5 s ticks (seed 2026), and `comparePlans` at the 120 s snapshot. Serialization is excluded from the timings.
-- **Replay packing** (`apps/web/src/lib/replay.ts`): turning a run into the transferable typed arrays the venue view uses.
 - **Queue engine** (`packages/queue/test/bench.ts`): join, getPass, callNext and redeem latency, 80 guests at concurrency 4 (seed 2026), plus listing and snapshotting a stall with 1,000 historic tickets.
 
 All inputs are fixed, so the counts reproduce exactly. Timings depend on the machine.
@@ -22,9 +21,8 @@ All inputs are fixed, so the counts reproduce exactly. Timings depend on the mac
 |---|---:|---:|
 | `simulate` 1,000 visitors × 361 frames | 21.2 ms | 54.1 ms |
 | `comparePlans` (2 plans) | 0.044 ms | 0.338 ms |
-| Replay packing | 6.2 ms | 8.3 ms |
 
-The packed run is 3.3 MB of typed arrays, against 43.7 MB as JSON frames.
+v1.x also measured replay packing for the venue view (6.2 / 8.3 ms, 3.3 MB packed against 43.7 MB as JSON). The venue view was removed in v2, so that step is no longer run.
 
 | Queue operation | Memory p50 / p95 ms | DynamoDB Local p50 / p95 ms |
 |---|---|---|

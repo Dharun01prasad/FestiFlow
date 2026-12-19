@@ -1,0 +1,69 @@
+# User guide
+
+FestiFlow has three apps, one per kind of account. Each person sees only their own app.
+
+| You are | Open | You see |
+|---|---|---|
+| **Visitor** | `/passes` (or scan a stall's QR) | My passes · Scan · Stalls |
+| **Vendor** | `/vendor` | Your stall's desk: queue size, next up, scanner, closing time, running late |
+| **Organiser** | `/organiser` | Overview of every queue · Events · Vendors · Visitors |
+
+To try it all without setting anything up, press **Simulation** in the header. See [Simulation](#simulation).
+
+## Accounts and sign-up
+
+Open `/signup` and pick a role.
+
+- **Organiser:** name, email, password (at least 8 characters) and your organisation's name. This creates the organisation. A second organiser for the same organisation uses the organisation's `ORG-…` invite code instead of a name (shown on an event's **QR & invites** page).
+- **Vendor:** a vendor account always belongs to one stall. The organiser gives each vendor a `VEN-…` invite code. Sign up with that code and you land on that stall's desk.
+- **Visitor:** no account needed. Scanning a stall's QR gives you a pass on this device. With an account, your passes follow you to any device you sign in on.
+
+One email can hold one account per role. After 5 wrong passwords, sign-in for that email is locked for 15 minutes. One browser keeps a separate sign-in for each role, so you can be a visitor and a vendor in two tabs.
+
+## Visitor
+
+- **Get a pass:** scan the QR at the stall (camera, **Scan** tab), or open **Stalls**, pick the event and press **Get a pass**. You can hold up to **3 passes at once**, one per stall.
+- **My passes** shows each pass: your number, how many people are ahead, when you'll be called, and advice:
+  - **Time to warm up:** there's time to go to the nearest warm place and come back.
+  - **Stay close to the stall:** the wait is too short for the round trip.
+  - **Head back now:** it's nearly your turn.
+- **When you're called** the pass turns green, shows a countdown and a **one-time QR and code**. Show it at the counter before the countdown ends, or the pass becomes a no-show. The phone vibrates and, if you allowed notifications, shows one.
+- **Leave queue** gives your place to the next person.
+- A paused stall keeps your place. A stall past its closing time, or whose wait would run past closing ("last orders"), stops taking new passes.
+
+## Vendor desk
+
+- **In queue / Next up / Clears in / Served today** at the top.
+- **Counters:** **Call next** calls the next guest to that counter. Their phone shows a code and QR. **Scan a pass** (camera) or type the code and press **Check in**. Each code works once. If the guest doesn't come, **Mark no-show** becomes available when the call window ends.
+- **Stall settings:**
+  - **Taking new guests:** pause or resume joining. Guests already in line keep their places.
+  - **Running behind:** add 5 minutes at a time to every guest's estimate.
+  - **Closing time:** last orders are automatic.
+  - **Time per guest** and **Open counters** (limited by the trained staff the organiser set).
+  - **Note for guests**, shown on the stall list (for example "Card payments only").
+- **Stall QR** shows the join QR to put on display.
+
+## Organiser
+
+- **Overview:** live waiting, called and served totals, and a table per event with each stall's queue, counters, wait to join and status. Refreshes every 5 s.
+- **Events → New event:** start blank or from the winter market template. See [organiser-guide.md](organiser-guide.md) for the form. Saving gives you a join QR per stall and a vendor invite code per stall (**QR & invites**).
+- **Vendors:** everyone who signed up with your invite codes, their stall and when they were last at the desk. **Remove** signs them out everywhere and stops their account working. Unused invite codes are listed so you can hand them out.
+- **Visitors:** everyone in a queue right now, plus anyone who finished in the last two hours, with ticket, stall, status and how long they waited. Visitors without an account show as "Guest".
+
+## Simulation
+
+The **Simulation** button (header, or `/simulation`) works in local and demo mode only. **Start simulation** creates:
+
+- an event, **Winter Market (simulation)**, with Hot cocoa, Santa photos and Gingerbread bakery queues;
+- an organisation, **Winter Market Co. (demo)**, with ready-made accounts (password `winter-demo-2026`):
+
+| Account | Email |
+|---|---|
+| Organiser | `organiser@demo.festiflow` |
+| Vendor: Hot cocoa | `cocoa@demo.festiflow` |
+| Vendor: Santa photos | `photos@demo.festiflow` |
+| Visitor | `visitor@demo.festiflow` |
+
+Simulated visitors then join the queues. Simulated staff call and check them in, and a few don't show up or leave. Everything runs through the real queue engine, so every screen behaves as it would at a real market. Turn off **Simulated staff serve the queues** to serve every guest yourself from a vendor desk.
+
+Simulated visitors are labelled "Simulated visitor" everywhere and only use the simulation's own event. Real visitors who join it (for example the demo visitor) are never checked in by simulated staff: check them in from the vendor desk. **Stop simulation** stops new arrivals and serving. The accounts and event stay until the server restarts (in-memory store).
