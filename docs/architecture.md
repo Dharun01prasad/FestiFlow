@@ -43,18 +43,19 @@
 
 ## Privacy
 
-Location is opt-in and foreground only. It is reduced to a zone on the device: a reading counts only if its whole accuracy disk lies inside one zone, and readings that are inaccurate (over 50 m), stale, near a boundary or outside the venue are dropped. The server accepts only `{ zoneId, observedAt }` and rejects any coordinates. Observations expire after 60 s.
+Location is opt-in and foreground only. Visitors' coordinates never leave the phone. The phone works out walking times to pinned stalls itself and sends only `{ cell, observedAt }`, where the cell is a 10 m square of the venue, and only while the visitor says they are inside. Readings worse than 50 m are dropped. The server rejects any other field. Cells expire after 90 s, and the organiser's heat map hides cells with fewer than 3 people. Stall pins are places, not people, so they are stored.
 
-## AWS execution today
+## AWS deployment
 
-`npm run aws:local` runs the comparison Lambda handler inside the official AWS Lambda Node.js 22 runtime container with SAM CLI and prints a redacted request ID. `npm run test:e2e:dynamo` runs the full browser suite against DynamoDB Local. Nothing is deployed to an AWS account.
+`infra/template.yaml` deploys one stack (`sam deploy`, Mode=aws):
 
-## AWS mapping (proposed, not deployed)
-
-| Concern | Local | AWS (later, only after explicit spend approval) |
+| Concern | Local | AWS |
 |---|---|---|
-| Web UI | Vite dev server | Amplify Hosting |
-| HTTPS routes | local Node server / `sam local start-api` | API Gateway |
-| Logic | same handlers | Lambda (Node) |
-| Records | DynamoDB Local | DynamoDB |
-| Sign-in | accounts in the app table (scrypt) | Cognito |
+| Web UI | Vite dev server | S3 (private, origin access control) behind CloudFront |
+| HTTPS routes | local Node server / `sam local start-api` | CloudFront `/api/*` to API Gateway HTTP API |
+| Logic | same handlers | Lambda (Node 22, one bundled handler) |
+| Records | memory or DynamoDB Local | DynamoDB on demand, TTL on `expiresAt` |
+| Pass-proof secret | env var | Secrets Manager, generated at deploy time |
+| Sign-in | accounts in the app table (scrypt) | same (Cognito would replace it in production) |
+
+CloudFront serves the web app and the API from one origin, so session cookies are first-party and `Secure`. It forwards cookies and `x-festiflow-role` to the API and caches no API responses. A CloudFront Function rewrites extension-less paths to `index.html` on the web behaviour only, so API 404s stay JSON. `npm run aws:local` still runs the comparison Lambda in the official runtime container without an account.

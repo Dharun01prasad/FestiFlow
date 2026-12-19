@@ -2,6 +2,9 @@
 
 ## Unreleased (v2 platform)
 
+- **Deployed on AWS.** `infra/template.yaml` now deploys the whole app: Lambda behind an HTTP API, DynamoDB, a generated Secrets Manager proof secret, and the web app on private S3 behind CloudFront, which also forwards `/api/*` so the browser sees one HTTPS origin. Steps are in `infra/README.md`.
+  - The **Simulation** works on Lambda. Its state now lives in the app table (shared by every instance), and with no timer it advances while pages poll, at most every 2.5 s. It is on when the stack sets `EnableSimulation=1`.
+
 - **Live venue map and location (contract 2.1).**
   - Vendors pin their stall once from the desk ("Are you inside your stall?"); organisers can reset a pin and place warm places on the map.
   - Visitors opt in on My passes ("Are you at the event?"). Walking times and "head back now" are worked out on the phone from where they really are. The phone sends only a 10 m square, never coordinates.

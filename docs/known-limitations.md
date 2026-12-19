@@ -3,7 +3,7 @@
 ## Not verified
 
 - **Android device and APK.** The build machine has no Android SDK or adb, so no APK has been built and no phone or emulator has been tested. What is verified: TypeScript, jest-expo component tests, the Android Hermes bundle (`expo export`), and the guest app's network path against the real API (`e2e/mobile-protocol.spec.ts`, from Node).
-- **AWS in the cloud.** Nothing is deployed. The "AWS execution" is the real Lambda handler inside the official AWS Lambda runtime container via SAM CLI (`npm run aws:local`), and DynamoDB Local for storage. A hosted deployment needs Dharun's separate approval of plan and spend.
+- **AWS hosting is a demo stack.** One SAM stack (Lambda, HTTP API, DynamoDB on demand, S3 + CloudFront, a generated Secrets Manager proof secret) on the CloudFront default domain, with no custom domain, WAF, alarms or backups. Deploys are manual (`sam deploy` plus an S3 sync), not CI. Cold starts can add about a second to the first request.
 - **Location on real phones.** Stall pins, the geofence and on-device walking times are tested with emulated browser geolocation (Playwright) and unit tests, not on a real phone at a real venue. GPS error (5-20 m outdoors) limits walking times between nearby stalls.
 - **Physical outcomes.** FestiFlow has not been run at a real market. No reduction in physical waiting, cold exposure or crowding has been measured.
 
@@ -15,7 +15,7 @@
 - **Accounts are basic.** Email and password with scrypt hashing, HttpOnly session cookies, a 15-minute lock after 5 failed sign-ins. There is **no email verification, password reset, account deletion or 2FA**, and emails are never sent. A production deployment needs a managed identity service (for example Cognito).
 - **Legacy staff codes.** The pre-v2 sample codes (`demo-vendor-cocoa` and so on) and minted staff codes still sign in a stall or event session in local and demo modes. The Expo guest app and the protocol test use them. The web app uses accounts only.
 - **Guest app (Expo) is one pass.** The web visitor app holds up to 3 passes and accounts. The Expo app still uses the v1 single-pass flow (`/me/pass` returns the earliest pass) and has no sign-in.
-- **Simulation.** Local and demo modes only (refused in `aws` mode). It runs a timer in the API process, so it needs one long-running process (not Lambda). Its event, organisation and accounts are fixed and their password is public by design.
+- **Simulation.** Runs locally, and on AWS when the stack sets `EnableSimulation=1`. Locally it ticks on a timer. Lambda has no timer, so on AWS it advances only while someone has a page open, at most every 2.5 s. Its state lives in the app table, so all Lambda instances share it. Its event, organisation and accounts are fixed and their password is public by design, so anyone with the URL can start or stop it. The demo clock and the sample staff codes stay local-only.
 - **Venue size.** Custom venues use the same 60 × 40 m grid as the sample (the simulation and venue renderers depend on it). Areas are rectangles in the editor.
 - **No staffing comparison or venue rehearsal on screen.** v2 removed the organiser cockpit comparison and the 1,000-visitor venue view from the web app. The comparison API (`/api/compare`) and `@festiflow/simulation` are unchanged and tested.
 - **Visitor list.** The organiser's visitor list covers people in a queue now and people who finished in the last two hours. There is no history export.

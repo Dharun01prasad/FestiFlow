@@ -398,3 +398,40 @@ test('aws mode refuses the simulation and demo sign-in', async () => {
   assert.equal(s.json.available, false);
   assert.deepEqual(s.json.accounts, []);
 });
+
+test('aws demo deployment: simulation enabled, no timer, advances on requests across instances sharing one store', async () => {
+  const clock = createManualClock('2026-12-19T18:00:00.000Z');
+  let seed = 7;
+  const random = () => { seed = (seed * 1103515245 + 12345) % 2 ** 31; return seed / 2 ** 31; };
+  const kv = createMemoryKv(() => clock.now().getTime());
+  const queueStore = queueModule.createMemoryQueueStore();
+  // Two "Lambda instances": separate app objects, shared DynamoDB-like stores.
+  const mk = () => createApp({
+    mode: 'aws', queue: queueModule, simulation: simulationModule, moduleKinds: { queue: 'real', simulation: 'real' },
+    queueStore, kv, baseClock: clock, random, enableSimulation: true, proofSecret: 'test-secret-test-secret-test-secret', secureCookies: true,
+  });
+  const a = mk(), b = mk();
+  let n = 0;
+  const call = async (app: typeof a, method: string, path: string, body?: unknown, token?: string) => {
+    const res = await app({ method, path, headers: { 'x-request-id': `aws-${++n}-abcdefgh`, ...(token ? { authorization: `Bearer ${token}` } : {}) }, body: body === undefined ? null : JSON.stringify(body) });
+    return { status: res.status, json: JSON.parse(res.body) };
+  };
+  const started = await call(a, 'POST', '/api/demo/simulation', { action: 'start' });
+  assert.equal(started.status, 200);
+  assert.equal(started.json.available, true);
+  assert.equal(started.json.running, true);
+  // Instance b sees the same running simulation and moves it along when polled.
+  for (let i = 0; i < 12; i++) {
+    clock.advanceSeconds(3);
+    await call(i % 2 ? a : b, 'GET', '/api/demo/simulation');
+  }
+  const st = (await call(b, 'GET', '/api/demo/simulation')).json;
+  assert.ok(st.stats.joined > 3, `joined ${st.stats.joined}`);
+  // Demo sign-in works there too; sample staff codes and the demo clock stay local-only.
+  assert.equal((await call(b, 'POST', '/api/demo/signin', { account: 'organiser' })).status, 200);
+  assert.equal((await call(b, 'POST', '/api/demo/clock', { advanceSeconds: 60 })).status, 403);
+  assert.equal((await call(a, 'POST', '/api/sessions/staff', { code: 'demo-vendor-cocoa' })).status, 403);
+  // Stopping from one instance stops it for all.
+  await call(b, 'POST', '/api/demo/simulation', { action: 'stop' });
+  assert.equal((await call(a, 'GET', '/api/demo/simulation')).json.running, false);
+});
