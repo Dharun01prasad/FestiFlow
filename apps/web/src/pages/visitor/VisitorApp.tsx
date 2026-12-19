@@ -48,7 +48,7 @@ export function VisitorApp({ path, search }: { path: string; search: URLSearchPa
             <div className="header-actions">
               <SimulationPill />
               {auth.account ? (
-                <button className="ghost account-chip" onClick={() => { if (window.confirm(`Sign out of ${auth.account!.name}'s visitor account on this device?`)) void auth.signOut().then(() => navigate('/passes')); }} title="Sign out">
+                <button className="ghost account-chip" onClick={() => { if (window.confirm(`Sign out of ${auth.account!.name}'s visitor account on this device?`)) void auth.signOut().then(() => navigate('/passes')); }} title="Sign out" data-testid="visitor-signout">
                   <Avatar name={auth.account.name} size={28} /> <span className="hide-sm">{auth.account.name}</span> <Icon name="logout" size={16} />
                 </button>
               ) : (
