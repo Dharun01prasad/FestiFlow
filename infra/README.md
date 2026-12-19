@@ -22,7 +22,7 @@ aws s3 cp ../apps/web/dist/index.html s3://<WebBucketName>/index.html --cache-co
 aws cloudfront create-invalidation --distribution-id <DistributionId> --paths /index.html /
 ```
 
-Open the `WebUrl` output. Leave `ProofSecret` empty on AWS: the stack generates it and nobody has to see it. Set `EnableSimulation=0` to hide the Simulation button. Set up an AWS Budgets alert before deploying. To remove everything, empty the bucket and run `sam delete --stack-name festiflow`.
+Open the `WebUrl` output. Architecture, costs and cleanup: [docs/aws.md](../docs/aws.md). Leave `ProofSecret` empty on AWS: the stack generates it and nobody has to see it. Set `EnableSimulation=0` to hide the Simulation button. Set up an AWS Budgets alert before deploying. To remove everything, empty the bucket and run `sam delete --stack-name festiflow`.
 
 ## Local AWS execution
 
