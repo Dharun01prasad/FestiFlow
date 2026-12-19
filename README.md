@@ -48,7 +48,9 @@ Open http://localhost:5173 and try it as three people. Use separate browser wind
 
 4. **Venue view:** open `/venue`. The purple **Rehearsal** tab replays a seeded 1,000-visitor surge (real simulation, in a Web Worker). It has a 2D map or an isometric WebGL view, camera controls, a time scrubber and a table of the same numbers. It also shows a paired comparison that reverses between 60/20 and 40/40 demand, and a decision panel with the benefit and the downside. The green **Live** tab (organiser only) shows aggregate counts, never individual positions.
 
-A banner at the top always says what is running: local mode, the in-memory store, and any mock modules. The sample staff codes exist only in local mode.
+5. **Your own event:** in `/organiser`, choose **+ New event** (or copy the sample layout). Lay out areas on the map, add stalls and counters, set staff, walking times and an optional location, then print the join codes and hand out the staff codes. See [docs/organiser-guide.md](docs/organiser-guide.md), which also explains how the wait estimates and staffing comparison work.
+
+The footer says what is running (local mode, store). A warning appears at the top only if the API is unreachable or a mock module is wired in (local development only). The sample staff codes exist only in local mode.
 
 ### Checks
 

@@ -84,7 +84,7 @@ docker compose -f infra/docker-compose.yml up -d                  # DynamoDB Loc
 
 - `src/types.ts`: domain types (Event, Zone, Stall, Lane, Ticket, Pass, Snapshot, Plan, Comparison, Observation, simulation frames). ISO UTC timestamps, durations in seconds, and an envelope of `eventId, version, source (live|rehearsal), seed, sampledAt`.
 - `src/ports.ts`: **the interfaces workers implement** (`QueueModule`, `SimulationModule`, `QueueStore`) and the exact behavioural rules in doc comments.
-- `src/routes.ts`: HTTP routes under `/api`, headers and request/response bodies. Revision 1.1 adds lead-only routes (sessions, `/me`, event info, the vendor's called list, observation withdrawal and the local demo clock). Worker ports are unchanged.
+- `src/routes.ts`: HTTP routes under `/api`, headers and request/response bodies. Revision 1.1 adds lead-only routes (sessions, `/me`, event info, the vendor's called list, observation withdrawal and the local demo clock). Revision 1.2 adds organiser event setup (`POST /events`, `PUT /events/{id}`, `GET /events/{id}/staff-codes`, `DELETE /sessions/current`) with `src/setup.ts` (`EventSetup`, `parseEventSetup`, `eventFromSetup`). Worker ports are unchanged; the seeded fixture events stay read-only.
 - `src/errors.ts`: `FestiError` codes mapped to HTTP status. Unimplemented code throws `NOT_IMPLEMENTED` and never returns fake data.
 - `src/fixtures.ts`: frozen fixtures, listed below.
 

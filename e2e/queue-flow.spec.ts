@@ -12,7 +12,8 @@ test('guest join, vendor call and one-time redemption cross two browser contexts
 
   // Guest scans the stall QR (public join link) and joins once.
   await guest.goto(`/join/${EVENT}?stall=cocoa`);
-  await expect(guest.getByTestId('mode-banner')).toBeVisible();
+  await expect(guest.getByTestId('run-status')).toContainText(/in-memory store|DynamoDB/);
+  await expect(guest.getByTestId('mock-banner')).toHaveCount(0);
   await guest.getByRole('button', { name: 'Join the queue' }).click();
   await expect(guest).toHaveURL(/\/pass$/);
   await expect(guest.getByTestId('ticket-number')).toHaveText('C1');
