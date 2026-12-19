@@ -3,12 +3,12 @@
 ## Components
 
 ```
- guest phone (Expo / mobile web)      vendor desk (web)      organiser cockpit (web)
+ visitor app (web / Expo)            vendor desk (web)      organiser dashboard (web)
             \                               |                        /
              \______________ @festiflow/client (fetch, explicit base URL) ______________/
                                             |
                                     /api  (apps/api router)
-                     session binding · request ids · deadlines · version checks
+        accounts · per-role sessions · request ids · deadlines · version checks · simulation
                          |                                  |
               @festiflow/queue (QueueModule)      @festiflow/simulation (SimulationModule)
               ticket lifecycle, ETA, advice        comparePlans (pure), seeded replay
@@ -17,28 +17,20 @@
           memory (tests) · DynamoDB Local (local multi-process) · DynamoDB (AWS)
 ```
 
-- **One comparison function.** The `/compare` handler, the SAM-invoked comparison Lambda and the organiser's synthetic replay all call `simulation.comparePlans`. Live snapshots come from queue counts. Rehearsal snapshots come from `snapshotFromFrame` and carry `source: "rehearsal"` and a seed.
+- **One comparison function.** The `/compare` handler and the SAM-invoked comparison Lambda call `simulation.comparePlans`. (v2 has no web screen for it.)
 - **No in-memory state across requests.** Handlers are stateless. Multi-process runs use DynamoDB (Local), never one Lambda process's memory. The DynamoDB queue store commits each command as one conditional transaction (ticket, ordered row, active and lane claims, counter, idempotency receipt). Lost-response retries replay the receipt, and proofs are re-derived from one server-only `FESTIFLOW_PROOF_SECRET` (the API refuses DynamoDB without it).
-- **Identity on the server.** Guests get an opaque session (HttpOnly cookie on web, bearer token on mobile). Staff sessions bind to one event and, for vendors, one stall. The browser never sends a role.
+- **Identity on the server.** Every session is an opaque token (HttpOnly cookie on web, bearer token on mobile) bound to one role. Vendor sessions are bound to one event and stall. The browser never chooses its permissions: it only says which of its role cookies to send (`x-festiflow-role`).
 - **Private pass.** The raw redemption proof is returned once at join and stored only as a SHA-256 hash.
 - **Time.** All countdowns use server time (the `x-server-time` header). The demo clock is injected only in local demo mode.
 
-## Venue view and rehearsal (web)
+## Accounts, organisations and passes (contract 2.0)
 
-```
- /venue ─┬─ Rehearsal tab (SYNTHETIC, purple, dashed frame, watermark)
-         │    Web Worker: simulation.simulate(event, SURGE_CONFIG + plan)  → packRun() → transferable buffers
-         │    main thread: requestAnimationFrame → t += dt × speed → positionsAt(t) (lerp between 5 s ticks)
-         │                 → Canvas 2D map, or WebGL isometric blocks + GPU points, + 2D overlay (labels, markers)
-         │    scrubber / play / speed · camera pan-zoom (pointer, wheel, keyboard) · paired tables
-         │    paired comparison (comparePlans drain model) + decision panel (benefit AND downside)
-         └─ Live tab (LIVE, green, solid frame): organiser session only; aggregate snapshot every 5 s;
-              zone fill = opt-in counts; queue markers = waiting + called; never individual positions
-```
-
-- Playback time is simulated seconds advanced from wall-clock deltas (capped at 250 ms per frame), so 30 fps and 144 fps show the same scene at the same moment. Reduced motion starts paused and snaps to ticks.
-- A packed 1,000-visitor, 361-frame run is 3.3 MB of typed arrays instead of about 44 MB of JSON.
-- If WebGL is unavailable or its context is lost, the same scene is drawn with Canvas 2D and the page says so.
+- **Accounts** have exactly one role: organiser, vendor or visitor (a visitor acts as the `guest` session role). Passwords are hashed with scrypt and compared in constant time. An email is claimed per role with a conditional put, so two sign-ups can't take the same one.
+- **Organisations** own events. An organiser creates one at sign-up or joins one with its `ORG-…` code. A vendor signs up with a `VEN-…` code that ties the account to one stall of one event. Removing a vendor ends their sessions on their next request.
+- **Per-role cookies** (`ff_session`, `ff_session_vendor`, `ff_session_org`) let one browser be a visitor, a vendor and an organiser in different tabs.
+- **Several passes, one engine.** The queue engine allows one active ticket per session. A visitor's pass at a stall uses the engine session `<visitor>~<stallId>`, so a visitor can hold one pass per stall (at most 3) with no change to `@festiflow/queue`. A per-visitor index keeps each pass's one-time proof for its owner and deletes it when the ticket resolves.
+- **Stall operations** (paused, closing time, running late, note) live next to the event. Joining checks them first, including "last orders" (now + estimated wait past closing). The delay is added to the ETA, and return advice is recomputed with `queue.adviseReturn` against the nearest warm place.
+- **Simulation** (`apps/api/src/simulation.ts`, local and demo modes) creates a fixed demo organisation, event and accounts, then runs a timer that adds simulated visitors and has simulated staff call, check in, and sometimes miss them, all through the same queue commands as real users.
 
 ## Guest app (Expo, Android first)
 
@@ -64,4 +56,4 @@ Location is opt-in and foreground only. It is reduced to a zone on the device: a
 | HTTPS routes | local Node server / `sam local start-api` | API Gateway |
 | Logic | same handlers | Lambda (Node) |
 | Records | DynamoDB Local | DynamoDB |
-| Staff sign-in | local sample roles (local mode only) | Cognito |
+| Sign-in | accounts in the app table (scrypt) | Cognito |

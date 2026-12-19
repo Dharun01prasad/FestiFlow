@@ -3,7 +3,7 @@
   "version": "0.1.0",
   "private": true,
   "type": "module",
-  "description": "Guest (mobile web), vendor desk and organiser cockpit. Owner: lead.",
+  "description": "Visitor app (mobile web), vendor desk, organiser dashboard and simulation launcher. Owner: lead.",
   "scripts": {
     "dev": "vite",
     "build": "vite build",
@@ -17,9 +17,7 @@
     "react": "19.3.1",
     "react-dom": "19.3.1",
     "qrcode": "1.5.4",
-    "jsqr": "1.4.0",
-    "@festiflow/simulation": "0.1.0",
-    "@festiflow/mocks": "1.0.0"
+    "jsqr": "1.4.0"
   },
   "devDependencies": {
     "@types/react": "19.3.4",

@@ -1,4 +1,4 @@
-// Organiser event setup (contract rev 1.2), against the real queue and simulation modules.
+// Organiser event setup (contract rev 1.2, organiser accounts from 2.0), against the real queue and simulation modules.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { DEMO_EVENT_ID, makeWinterMarketEvent, setupFromEvent } from '@festiflow/contracts';
@@ -29,24 +29,29 @@ function setup(): EventSetup {
   };
 }
 
+let orgs = 0;
 async function organiser(h: ReturnType<typeof make>) {
-  return h.staff('demo-organiser');
+  const r = await h.call('POST', '/api/auth/signup', { body: { role: 'organiser', name: 'Asha', email: `asha${++orgs}@example.org`, password: 'correct horse battery', organisation: `Lantern Society ${orgs}` } });
+  assert.equal(r.status, 201, JSON.stringify(r.json));
+  return r.json.token as string;
 }
 
 async function create(h: ReturnType<typeof make>, body: EventSetup = setup()) {
   const org = await organiser(h);
   const r = await h.call('POST', '/api/events', { token: org, body });
   assert.equal(r.status, 201, JSON.stringify(r.json));
-  return r.json as { event: { id: string; version: number; stalls: Array<{ id: string }> }; staffCodes: Array<{ code: string; role: string; stallId: string | null }>; token: string };
+  return { ...(r.json as { event: { id: string; version: number; stalls: Array<{ id: string }> }; staffCodes: Array<{ code: string; role: string; stallId: string | null }> }), token: org };
 }
 
-test('creating an event needs an organiser session', async () => {
+test('creating an event needs an organiser account', async () => {
   const h = make();
   assert.equal((await h.call('POST', '/api/events', { body: setup() })).status, 401);
   const g = await h.guest();
   assert.equal((await h.call('POST', '/api/events', { token: g, body: setup() })).status, 403);
   const v = await h.staff('demo-vendor-cocoa');
   assert.equal((await h.call('POST', '/api/events', { token: v, body: setup() })).status, 403);
+  // A legacy sample organiser code has no organisation, so it cannot create events.
+  assert.equal((await h.call('POST', '/api/events', { token: await h.staff('demo-organiser'), body: setup() })).status, 403);
 });
 
 test('an organiser creates an event; it is public, and codes are minted per queue stall', async () => {
@@ -62,9 +67,12 @@ test('an organiser creates an event; it is public, and codes are minted per queu
   assert.equal(pub.json.event.name, 'Riverside Lantern Fair');
   assert.equal(pub.json.event.lanes[0].serviceSecondsSource, 'assumed');
   assert.deepEqual(pub.json.event.geo, { originLat: 12.9716, originLng: 77.5946, rotationDeg: 0 });
-  // The returned session is an organiser session for the new event.
-  const me = await h.call('GET', '/api/me', { token: c.token });
-  assert.deepEqual([me.json.principal.role, me.json.principal.eventId], ['organiser', c.event.id]);
+  // The event is listed publicly under the organisation.
+  const list = await h.call('GET', '/api/events');
+  assert.ok(list.json.events.some((e: { id: string; orgName: string }) => e.id === c.event.id && /^Lantern Society/.test(e.orgName)));
+  const me = await h.call('GET', '/api/me', { token: c.token, headers: { 'x-festiflow-role': 'organiser' } });
+  assert.equal(me.json.principal.role, 'organiser');
+  assert.match(me.json.account.orgName, /^Lantern Society/);
 });
 
 test('the full queue works on a created event with minted vendor codes', async () => {
@@ -173,7 +181,7 @@ test('staff codes are visible only to that event organiser; sign out ends the se
   assert.equal(codes.json.staffCodes.length, 3);
   const org = await organiser(h);
   assert.equal((await h.call('GET', `/api/events/${c.event.id}/staff-codes`, { token: org })).status, 403);
-  const demo = await h.call('GET', `/api/events/${DEMO_EVENT_ID}/staff-codes`, { token: org });
+  const demo = await h.call('GET', `/api/events/${DEMO_EVENT_ID}/staff-codes`, { token: await h.staff('demo-organiser') });
   assert.ok(demo.json.staffCodes.some((s: { code: string }) => s.code === 'demo-vendor-cocoa'));
   const out = await h.call('DELETE', '/api/sessions/current', { token: c.token });
   assert.equal(out.status, 200);

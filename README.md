@@ -2,26 +2,26 @@
 
 Less physical waiting outdoors at a winter market.
 
-A student in the cocoa queue at an outdoor Christmas market can step away to a sheltered postcard table. The vendor calls them back when it's their turn. When the carol concert ends and 80 people arrive at once, the organiser compares staffing plans for cocoa and photos using live demand, and sees both the benefit and the downside before approving a change.
+A visitor scans the QR at the cocoa stall, gets a numbered pass and goes somewhere warm. The pass says how many people are ahead, when they'll be called and when to head back. The vendor's desk shows the queue, who's next and a scanner for the one-time pass code. The organiser sees every queue, vendor and visitor live.
 
-A virtual ticket doesn't add service capacity. FestiFlow moves the wait somewhere warmer and helps staff spend their limited workers well. It is not a crowd-safety assessment.
+A virtual ticket doesn't add service capacity. FestiFlow moves the wait somewhere warmer. It is not a crowd-safety assessment.
 
-> **Status:** v1 release candidate, local only.
-> - **Web:** guest pass, vendor desk, organiser cockpit, and a venue view with a seeded 1,000-visitor rehearsal and a paired staffing comparison. These run against a session-bound API with the real queue engine (memory or DynamoDB) and simulation.
-> - **Guest app:** the Expo Android app is tested at the component and protocol level, but **not yet on an Android device** (no Android SDK on the build machine).
+> **Status:** v2 platform, local only.
+> - **Web:** organiser, vendor and visitor accounts, each with its own app; organisations, events, invite codes and up to 3 passes per visitor. A **Simulation** button runs a demo market with ready-made accounts. Everything runs against a session-bound API with the real queue engine (memory or DynamoDB).
+> - **Guest app:** the Expo Android app (single pass, no sign-in) is tested at the component and protocol level, but **not yet on an Android device** (no Android SDK on the build machine).
 > - **AWS:** execution is the Lambda handler in the official AWS Lambda runtime via SAM, run locally. Nothing is deployed. See [docs/known-limitations.md](docs/known-limitations.md).
 
 ## Repository layout
 
 ```
 apps/
-  web/        React + Vite: guest (mobile web), vendor desk, organiser cockpit
-  api/        Lambda-compatible API handlers + local server
+  web/        React + Vite: visitor app (mobile web), vendor desk, organiser dashboard, sign-up
+  api/        Lambda-compatible API handlers, accounts, simulation + local server
   mobile/     Expo React Native guest app (Android first), isolated dependencies
 packages/
-  contracts/   frozen shared types, ports, routes, fixtures (ff-contract-v1)
+  contracts/   shared types, ports, routes, fixtures (contract revision 2.0)
   queue/       virtual queue engine, ETA, return advice, stores
-  simulation/  deterministic staffing comparison + seeded 1,000-visitor replay
+  simulation/  deterministic staffing comparison + seeded replay (used by /api/compare)
   client/      cross-platform fetch client (web + Expo)
   conformance/ port conformance suites
   mocks/       labelled mock modules for development only
@@ -35,28 +35,24 @@ Requires Node 22.18 or later (`.nvmrc`).
 
 ```sh
 npm ci
-npm run demo       # seeded solo demo: the next cocoa ticket is C24 (see docs/demo-script.md)
-# or
-npm run dev        # empty store. API http://localhost:3000, web http://localhost:5173
+npm run demo       # API http://localhost:3000, web http://localhost:5173 (in-memory store)
+DEMO_SIMULATE=1 npm run demo   # same, with the simulation already running
 ```
 
-Open http://localhost:5173 and try it as three people. Use separate browser windows or profiles so each has its own session:
+Open http://localhost:5173.
 
-1. **Guest:** pick a stall's join code (or open `/join/winter-market-2026?stall=cocoa`) and join. The pass shows your number, ETA and whether you have time for the indoor postcard table.
-2. **Vendor:** open `/vendor` and choose the *Cocoa vendor* sample, then **Call next guest**. The guest's screen switches to *Called* with a two-minute countdown and a private one-time pass code and QR. Type or scan the code to redeem. A second redemption is refused.
-3. **Organiser:** open `/organiser` and choose the *Organiser* sample. The live queue counts update every 5 s. **Compare with live counts** shows each staffing plan's clearing time, its benefit and its downside. The rehearsal panel replays the 80-visitor carol-concert surge (synthetic, clearly labelled).
+- **Fastest:** press **Simulation** → **Start simulation**. You get a demo market, simulated visitors, and organiser, vendor and visitor accounts to open in separate tabs.
+- **From scratch:** sign up as an organiser (`/signup?as=organiser`), create an event, send a vendor their invite code (they sign up at `/signup?as=vendor`), and open the stall's join link on a phone.
 
-4. **Venue view:** open `/venue`. The purple **Rehearsal** tab replays a seeded 1,000-visitor surge (real simulation, in a Web Worker). It has a 2D map or an isometric WebGL view, camera controls, a time scrubber and a table of the same numbers. It also shows a paired comparison that reverses between 60/20 and 40/40 demand, and a decision panel with the benefit and the downside. The green **Live** tab (organiser only) shows aggregate counts, never individual positions.
+What each person sees, the demo accounts, and how the simulation works: [docs/user-guide.md](docs/user-guide.md). Setting up an event and how the estimates work: [docs/organiser-guide.md](docs/organiser-guide.md).
 
-5. **Your own event:** in `/organiser`, choose **+ New event** (or copy the sample layout). Lay out areas on the map, add stalls and counters, set staff, walking times and an optional location, then print the join codes and hand out the staff codes. See [docs/organiser-guide.md](docs/organiser-guide.md), which also explains how the wait estimates and staffing comparison work.
-
-The footer says what is running (local mode, store). A warning appears at the top only if the API is unreachable or a mock module is wired in (local development only). The sample staff codes exist only in local mode.
+The footer says what is running (local mode, store). A warning appears at the top only if the API is unreachable or a mock module is wired in.
 
 ### Checks
 
 ```sh
 npm run typecheck && npm test && npm run build
-npm run test:e2e     # Playwright: guest, vendor and organiser contexts, plus the mobile client path
+npm run test:e2e     # Playwright: organiser → vendor → visitor flow, the simulation, and the mobile client path
 npm run mobile:check # Expo app typecheck and jest-expo tests (after npm ci in apps/mobile)
 ```
 
@@ -99,8 +95,10 @@ npm run aws:local   # same, plus result and a redacted Lambda request ID
 
 ## Documentation
 
+- [docs/user-guide.md](docs/user-guide.md): the three apps, accounts and the simulation
+- [docs/organiser-guide.md](docs/organiser-guide.md): event setup and how the estimates work
 - [docs/setup.md](docs/setup.md): requirements, commands, environment
-- [docs/architecture.md](docs/architecture.md): design, venue view, privacy, AWS mapping
+- [docs/architecture.md](docs/architecture.md): design, accounts and passes, privacy, AWS mapping
 - [docs/demo-script.md](docs/demo-script.md): the 160-second recording script
 - [docs/benchmark.md](docs/benchmark.md): method and recorded results
 - [docs/known-limitations.md](docs/known-limitations.md): what is not verified and why

@@ -328,7 +328,16 @@ export type Role = 'guest' | 'vendor' | 'organiser';
 export interface SessionPrincipal {
   sessionId: string;
   role: Role;
-  eventId: string;
+  /** Guests from a join link and vendors: their event. Organisers and visitors with an account: null. */
+  eventId: string | null;
   /** Set for vendors: the only stall they may act on. */
   stallId: string | null;
+  /** Signed-in account (rev 2.0). Absent for anonymous guests and legacy staff codes. */
+  userId?: string;
+  /** The organiser's or vendor's organisation. */
+  orgId?: string;
+  /** Display name of the account. */
+  name?: string;
+  /** Created by the simulation. */
+  demo?: boolean;
 }

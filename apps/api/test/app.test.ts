@@ -7,14 +7,14 @@ import { harness, registerApiFlowTests } from './harness.ts';
 
 registerApiFlowTests('mock modules', () => harness());
 
-test('guest session resumes for the same event; sessions bind to their event', async () => {
+test('a guest session resumes, and a visitor can join queues at any event', async () => {
   const h = harness();
   const first = await h.call('POST', '/api/sessions/guest', { body: { eventId: DEMO_EVENT_ID } });
   assert.match(first.headers['set-cookie']!, /^ff_session=[A-Za-z0-9_-]+; Path=\/; HttpOnly; SameSite=Lax/);
   const again = await h.call('POST', '/api/sessions/guest', { body: { eventId: DEMO_EVENT_ID }, headers: { cookie: `ff_session=${first.json.token}` } });
   assert.equal(again.json.principal.sessionId, first.json.principal.sessionId);
   const e2e = await h.guest('winter-market-e2e');
-  assert.equal((await h.call('POST', `/api/events/${DEMO_EVENT_ID}/tickets`, { token: e2e, body: { stallId: 'cocoa' } })).status, 403);
+  assert.equal((await h.call('POST', `/api/events/${DEMO_EVENT_ID}/tickets`, { token: e2e, body: { stallId: 'cocoa' } })).status, 201);
   assert.equal((await h.call('POST', '/api/sessions/guest', { body: { eventId: 'nope' } })).status, 404);
 });
 

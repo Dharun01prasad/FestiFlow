@@ -1,6 +1,20 @@
 # Changelog
 
-## Unreleased
+## Unreleased (v2 platform)
+
+FestiFlow as a platform: accounts, one app per role, and a Simulation button.
+
+- **Accounts and organisations.** Sign up and sign in as an organiser, vendor or visitor (`/signup`, `/signin`). An organiser creates an organisation or joins one with its `ORG-…` code. A vendor signs up with their stall's `VEN-…` invite code. Passwords use scrypt. Sign-in locks for 15 minutes after 5 failures. Each role has its own session cookie, so one browser can be several roles in different tabs.
+- **Visitor app** (`/passes`, `/scan`, `/stalls`): my passes, a QR scanner and the stall list. Up to 3 passes at once, one per stall, with place in line, ETA, warm-up advice, call countdown, one-time QR and code, reminders and leave queue. No account needed; with one, passes follow you.
+- **Vendor desk** (`/vendor`): queue size, next up, time to clear, served today, call next per counter, scan or type the pass code, no-show, and stall settings: pause, running behind, closing time with automatic last orders, minutes per guest, open counters, a note for guests, and the stall's join QR.
+- **Organiser dashboard** (`/organiser`): live overview of every queue, events (create, edit, join QRs and invite codes), vendors (last seen, remove) and visitors (in a queue now or finished in the last two hours).
+- **Simulation** (`/simulation`, header button; local and demo modes): one click creates a demo market, organisation and organiser, vendor and visitor accounts, then simulated visitors join and simulated staff serve, all through the real queue engine.
+- **Advice** now points to the nearest warm place, not the first in the list, and includes the vendor's running-late delay.
+- **Removed from the web app:** the organiser cockpit's staffing comparison, the 1,000-visitor venue view, and sample staff sign-in. `/api/compare` and `@festiflow/simulation` are unchanged. `/pass` redirects to `/passes`, and `/venue` to `/simulation`.
+- **Contract revision 2.0.** New routes for accounts, events list and status, `/me/passes`, the desk, the organisation lists and the simulation. Queue and simulation worker ports are unchanged. The Expo app's v1 routes still work.
+- New UI design system, a new `docs/user-guide.md`, and a rewritten e2e suite (organiser → vendor → visitor, plus the simulation), run on memory and DynamoDB Local.
+
+## v1.1.0
 
 Organiser event setup and a refreshed web UI.
 

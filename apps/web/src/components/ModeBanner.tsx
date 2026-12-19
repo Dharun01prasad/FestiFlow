@@ -15,7 +15,7 @@ function useHealth() {
  */
 export function SystemAlerts() {
   const { h, down } = useHealth();
-  if (down) return <div className="banner banner-error" role="alert">Can't reach the FestiFlow server. Start it with <code>npm run dev</code>, then reload.</div>;
+  if (down) return <div className="banner banner-error" role="alert">Can't reach the FestiFlow server. Check your connection, or start it with <code>npm run dev</code>, then reload.</div>;
   const mocks = h ? Object.entries(h.modules).filter(([, k]) => k === 'mock').map(([m]) => m) : [];
   if (!mocks.length) return null;
   return (
@@ -30,11 +30,10 @@ export function StatusFooter() {
   const { h } = useHealth();
   return (
     <footer className="site-footer">
-      <span>❄ FestiFlow · virtual queues that move the wait somewhere warmer</span>
+      <span>FestiFlow · keep your place, wait somewhere warm</span>
       {h && (
         <span data-testid="run-status">
           {h.mode === 'aws' ? 'Live' : h.mode === 'demo' ? 'Local demo' : 'Local development'} · {h.store === 'memory' ? 'in-memory store' : 'DynamoDB'}
-          {h.mode !== 'aws' && ' · sample staff codes on'}
         </span>
       )}
     </footer>

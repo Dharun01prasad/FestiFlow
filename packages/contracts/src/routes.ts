@@ -1,5 +1,6 @@
 import type { Comparison, CompareRequest, FestiEvent, JoinResult, Observation, Pass, SessionPrincipal, Snapshot, Ticket } from './types.ts';
 import type { StaffCode } from './setup.ts';
+import type { DeskView, EventStatus, EventSummary, MeBody, OrgOverview, PassView, SimulationStatus, VendorRow, VisitorRow } from './platform.ts';
 
 /** All routes live under /api. Path params are written {name}. */
 export const API_PREFIX = '/api';
@@ -40,7 +41,7 @@ export const ROUTES = {
   /** Local/demo only: advance the injected demo clock. Disabled in aws mode. */
   demoClock: { method: 'POST', path: '/demo/clock' },
   // --- additive in contract 1.2: organiser event setup (no change to worker ports) ---
-  /** Organiser: create an event from an EventSetup. Returns staff codes and an organiser session for the new event. */
+  /** Organiser account: create an event in the organisation. Returns its invite codes. */
   createEvent: { method: 'POST', path: '/events' },
   /** Organiser of this event: replace its setup. Requires if-match-version = the event version. Seeded events are read-only. */
   updateEvent: { method: 'PUT', path: '/events/{eventId}' },
@@ -48,10 +49,39 @@ export const ROUTES = {
   staffCodes: { method: 'GET', path: '/events/{eventId}/staff-codes' },
   /** Sign out: delete the caller's session and clear the cookie. */
   endSession: { method: 'DELETE', path: '/sessions/current' },
+  // --- contract 2.0: accounts, organisations, several passes, vendor desk, simulation (worker ports unchanged) ---
+  /** Create an organiser, vendor (with an invite code) or visitor account and sign in. */
+  signUp: { method: 'POST', path: '/auth/signup' },
+  /** Sign in to an account of the given role. */
+  signIn: { method: 'POST', path: '/auth/signin' },
+  /** Public: events visitors can join. */
+  listEvents: { method: 'GET', path: '/events' },
+  /** Public: live per-stall waits and whether each stall is taking guests. */
+  eventStatus: { method: 'GET', path: '/events/{eventId}/status' },
+  /** Visitor: every active pass, with its proof (owner only). */
+  myPasses: { method: 'GET', path: '/me/passes' },
+  /** Vendor: the desk for the vendor's own stall. */
+  desk: { method: 'GET', path: '/desk' },
+  /** Vendor: pause, closing time, delay, note, time per guest and open counters. */
+  deskOps: { method: 'PUT', path: '/desk' },
+  /** Organiser: organisation, events and live queues. */
+  orgOverview: { method: 'GET', path: '/org' },
+  /** Organiser: vendor accounts in the organisation. */
+  orgVendors: { method: 'GET', path: '/org/vendors' },
+  /** Organiser: remove a vendor from the organisation (signs them out). */
+  removeVendor: { method: 'DELETE', path: '/org/vendors/{userId}' },
+  /** Organiser: visitors with a ticket at the organisation's events today. */
+  orgVisitors: { method: 'GET', path: '/org/visitors' },
+  /** Local/demo only: simulation status and demo accounts. */
+  simulation: { method: 'GET', path: '/demo/simulation' },
+  /** Local/demo only: start or stop the simulation. */
+  simulationControl: { method: 'POST', path: '/demo/simulation' },
+  /** Local/demo only: sign in as a demo account. */
+  demoSignIn: { method: 'POST', path: '/demo/signin' },
 } as const;
 
-/** Additive revision of contract v1. Worker ports are unchanged. */
-export const CONTRACT_REVISION = '1.2' as const;
+/** Revision of contract v1. 2.0 adds accounts; SessionPrincipal.eventId may be null. Worker ports are unchanged. */
+export const CONTRACT_REVISION = '2.0' as const;
 
 export type RouteName = keyof typeof ROUTES;
 
@@ -77,15 +107,29 @@ export interface RouteResponses {
   health: HealthBody;
   guestSession: SessionResponse;
   staffSession: SessionResponse;
-  me: { principal: SessionPrincipal };
+  me: MeBody;
   event: { event: FestiEvent };
   calledTickets: { tickets: Ticket[] };
   demoClock: { now: string; offsetSeconds: number };
   withdrawObservations: { withdrawn: true };
-  createEvent: SessionResponse & { event: FestiEvent; staffCodes: StaffCode[] };
+  createEvent: { event: FestiEvent; staffCodes: StaffCode[] };
   updateEvent: { event: FestiEvent; staffCodes: StaffCode[] };
   staffCodes: { staffCodes: StaffCode[] };
   endSession: { signedOut: true };
+  signUp: SessionResponse & { account: NonNullable<MeBody['account']> };
+  signIn: SessionResponse & { account: NonNullable<MeBody['account']> };
+  listEvents: { events: EventSummary[] };
+  eventStatus: EventStatus;
+  myPasses: { passes: PassView[]; max: number };
+  desk: DeskView;
+  deskOps: DeskView;
+  orgOverview: OrgOverview;
+  orgVendors: { vendors: VendorRow[]; inviteCodes: Array<StaffCode & { eventId: string; eventName: string }> };
+  removeVendor: { removed: true };
+  orgVisitors: { visitors: VisitorRow[] };
+  simulation: SimulationStatus;
+  simulationControl: SimulationStatus;
+  demoSignIn: SessionResponse & { account: NonNullable<MeBody['account']> };
 }
 
 export type RuntimeModeName = 'local-dev' | 'demo' | 'aws';
@@ -101,7 +145,8 @@ export interface HealthBody {
   demoClock: boolean;
 }
 
-export interface GuestSessionBody { eventId: string }
+/** eventId is optional from 2.0: a visitor session is not tied to one event. */
+export interface GuestSessionBody { eventId?: string }
 export interface StaffSessionBody { code: string }
 export interface DemoClockBody { advanceSeconds?: number; setIso?: string }
 export interface SessionResponse {

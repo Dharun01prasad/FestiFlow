@@ -3,18 +3,19 @@ import jsQR from 'jsqr';
 
 /**
  * Camera QR scanner (foreground only). Stops the camera on unmount or success.
- * Handles denied/unavailable cameras; the manual code entry is always available.
+ * Handles denied/unavailable cameras; callers always offer a typed fallback.
  */
-export function Scanner({ onResult, onClose }: { onResult: (text: string) => void; onClose: () => void }) {
+export function Scanner({ onResult, onClose, label = 'Scan a QR code', fallback = 'Type the code instead.' }: { onResult: (text: string) => void; onClose?: () => void; label?: string; fallback?: string }) {
   const video = useRef<HTMLVideoElement>(null);
   const canvas = useRef<HTMLCanvasElement>(null);
-  const [state, setState] = useState<'starting' | 'scanning' | 'denied' | 'unavailable'>('starting');
+  const [state, setState] = useState<'starting' | 'scanning' | 'denied' | 'unavailable' | 'insecure'>('starting');
 
   useEffect(() => {
     let stream: MediaStream | null = null;
     let raf = 0;
     let stopped = false;
     (async () => {
+      if (!window.isSecureContext) { setState('insecure'); return; }
       if (!navigator.mediaDevices?.getUserMedia) { setState('unavailable'); return; }
       try {
         stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'environment' }, audio: false });
@@ -47,13 +48,21 @@ export function Scanner({ onResult, onClose }: { onResult: (text: string) => voi
   }, [onResult]);
 
   return (
-    <div className="scanner" role="dialog" aria-label="Scan guest pass">
-      {state === 'denied' && <p role="alert">Camera permission was denied. Type the pass code instead.</p>}
-      {state === 'unavailable' && <p role="alert">No camera available. Type the pass code instead.</p>}
-      {state === 'starting' && <p className="muted">Starting camera…</p>}
-      <video ref={video} muted playsInline hidden={state !== 'scanning'} aria-label="Camera preview" />
+    <div className="scanner" role="region" aria-label={label}>
+      <div className="scanner-frame">
+        <video ref={video} muted playsInline hidden={state !== 'scanning'} aria-label="Camera preview" />
+        {state === 'scanning' && <span className="scanner-target" aria-hidden="true" />}
+        {state !== 'scanning' && (
+          <div className="scanner-msg" role={state === 'starting' ? 'status' : 'alert'}>
+            {state === 'starting' && 'Starting the camera…'}
+            {state === 'denied' && <>Camera permission was denied. {fallback}</>}
+            {state === 'unavailable' && <>No camera is available. {fallback}</>}
+            {state === 'insecure' && <>The camera needs a secure (https) page. {fallback}</>}
+          </div>
+        )}
+      </div>
       <canvas ref={canvas} hidden />
-      <button onClick={onClose}>Close scanner</button>
+      {onClose && <button className="ghost" onClick={onClose}>Close camera</button>}
     </div>
   );
 }

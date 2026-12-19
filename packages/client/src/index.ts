@@ -5,10 +5,15 @@ export * from './zones.ts';
  * Cross-platform FestiFlow API client (web and Expo). OWNER: lead.
  * Uses only fetch. No AWS, Node or DOM-specific imports.
  */
-import { API_PREFIX, DEADLINE_HEADER, IF_VERSION_HEADER, REQUEST_ID_HEADER, ROUTES, SERVER_TIME_HEADER, buildPath } from '@festiflow/contracts';
+import { API_PREFIX, DEADLINE_HEADER, IF_VERSION_HEADER, REQUEST_ID_HEADER, ROLE_HEADER, ROUTES, SERVER_TIME_HEADER, buildPath } from '@festiflow/contracts';
 import type {
   ApiErrorBody,
   CallNextBody,
+  DemoAccountKey,
+  DeskOpsBody,
+  Role,
+  SignInBody,
+  SignUpBody,
   CompareBody,
   DemoClockBody,
   ErrorCode,
@@ -38,6 +43,11 @@ export interface ClientOptions {
   /** Per-request timeout in ms. Default 8000. */
   timeoutMs?: number;
   newRequestId?: () => string;
+  /**
+   * Which area this client acts for (contract 2.0). Sent as x-festiflow-role so the server reads
+   * that role's session cookie; lets one browser hold visitor, vendor and organiser sessions.
+   */
+  role?: Role;
 }
 
 export class ApiError extends Error {
@@ -75,6 +85,7 @@ export function createClient(options: ClientOptions) {
   async function call<N extends RouteName>(name: N, params: Record<string, string>, body?: unknown, requestId: string = newId(), extraHeaders: Record<string, string> = {}): Promise<ApiResult<RouteResponses[N]>> {
     const route = ROUTES[name];
     const headers: Record<string, string> = { accept: 'application/json', ...extraHeaders, [REQUEST_ID_HEADER]: requestId, [DEADLINE_HEADER]: String(timeoutMs) };
+    if (options.role) headers[ROLE_HEADER] = options.role;
     if (body !== undefined) headers['content-type'] = 'application/json';
     const token = options.getSessionToken ? await options.getSessionToken() : null;
     if (token) headers.authorization = `Bearer ${token}`;
@@ -124,6 +135,20 @@ export function createClient(options: ClientOptions) {
     updateEvent: (eventId: string, body: EventSetup, version: number, requestId?: string) => call('updateEvent', { eventId }, body, requestId, { [IF_VERSION_HEADER]: String(version) }),
     staffCodes: (eventId: string) => call('staffCodes', { eventId }),
     endSession: () => call('endSession', {}),
+    signUp: (body: SignUpBody, requestId?: string) => call('signUp', {}, body, requestId),
+    signIn: (body: SignInBody) => call('signIn', {}, body),
+    listEvents: () => call('listEvents', {}),
+    eventStatus: (eventId: string) => call('eventStatus', { eventId }),
+    myPasses: () => call('myPasses', {}),
+    desk: () => call('desk', {}),
+    deskOps: (body: DeskOpsBody, requestId?: string) => call('deskOps', {}, body, requestId),
+    orgOverview: () => call('orgOverview', {}),
+    orgVendors: () => call('orgVendors', {}),
+    removeVendor: (userId: string) => call('removeVendor', { userId }),
+    orgVisitors: () => call('orgVisitors', {}),
+    simulation: () => call('simulation', {}),
+    simulationControl: (body: { action: 'start' | 'stop'; autoServe?: boolean }) => call('simulationControl', {}, body),
+    demoSignIn: (account: DemoAccountKey) => call('demoSignIn', {}, { account }),
   };
 }
 

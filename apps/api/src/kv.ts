@@ -12,6 +12,8 @@ export interface KvItem<T> { value: T; expiresAt: number | null }
 export interface KvStore {
   get<T>(pk: string, sk: string): Promise<T | null>;
   put<T>(pk: string, sk: string, value: T, ttlSeconds?: number): Promise<void>;
+  /** Write only if no live item exists under the key. True when written (atomic in both stores). */
+  putIfAbsent<T>(pk: string, sk: string, value: T, ttlSeconds?: number): Promise<boolean>;
   delete(pk: string, sk: string): Promise<void>;
   /** All live items under a partition key. */
   list<T>(pk: string): Promise<Array<{ sk: string; value: T }>>;
@@ -30,6 +32,12 @@ export function createMemoryKv(nowMs: () => number = Date.now): KvStore {
     async put<T>(pk: string, sk: string, value: T, ttl?: number) {
       if (!data.has(pk)) data.set(pk, new Map());
       data.get(pk)!.set(sk, { value: structuredClone(value), expiresAt: ttl ? nowMs() + ttl * 1000 : null });
+    },
+    async putIfAbsent<T>(pk: string, sk: string, value: T, ttl?: number) {
+      if (live(data.get(pk)?.get(sk))) return false;
+      if (!data.has(pk)) data.set(pk, new Map());
+      data.get(pk)!.set(sk, { value: structuredClone(value), expiresAt: ttl ? nowMs() + ttl * 1000 : null });
+      return true;
     },
     async delete(pk, sk) { data.get(pk)?.delete(sk); },
     async list<T>(pk: string) {
@@ -61,6 +69,20 @@ export function createDynamoKv(opts: DynamoKvOptions, nowMs: () => number = Date
     },
     async put<T>(pk: string, sk: string, value: T, ttl?: number) {
       await doc.send(new PutCommand({ TableName, Item: { pk, sk, value, ...(ttl ? { expiresAt: nowS() + ttl } : {}) } }));
+    },
+    async putIfAbsent<T>(pk: string, sk: string, value: T, ttl?: number) {
+      try {
+        await doc.send(new PutCommand({
+          TableName, Item: { pk, sk, value, ...(ttl ? { expiresAt: nowS() + ttl } : {}) },
+          // An expired item that TTL has not deleted yet counts as absent.
+          ConditionExpression: 'attribute_not_exists(pk) OR (attribute_exists(expiresAt) AND expiresAt <= :now)',
+          ExpressionAttributeValues: { ':now': nowS() },
+        }));
+        return true;
+      } catch (e) {
+        if ((e as { name?: string }).name === 'ConditionalCheckFailedException') return false;
+        throw e;
+      }
     },
     async delete(pk, sk) { await doc.send(new DeleteCommand({ TableName, Key: { pk, sk } })); },
     async list<T>(pk: string) {
