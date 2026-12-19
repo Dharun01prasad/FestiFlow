@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { isSeededEvent } from '@festiflow/contracts';
 import type { Role, SessionPrincipal } from '@festiflow/contracts';
 import { api, data, getHealth } from '../lib/api.ts';
 import { describeError, errorCode } from '../lib/errors.ts';
@@ -30,6 +31,8 @@ export function StaffSignIn({ role, onSignedIn }: { role: Exclude<Role, 'guest'>
   const [error, setError] = useState<string | null>(null);
   const [local, setLocal] = useState(false);
   useEffect(() => { getHealth().then((h) => setLocal(h.mode !== 'aws'), () => {}); }, []);
+  const wanted = new URLSearchParams(window.location.search).get('event');
+  const samplesApply = local && (!wanted || isSeededEvent(wanted));
 
   async function submit(c: string) {
     setError(null);
@@ -39,22 +42,23 @@ export function StaffSignIn({ role, onSignedIn }: { role: Exclude<Role, 'guest'>
       if (principal.role !== role) { setError(`That code is for a ${principal.role}, not a ${role}.`); return; }
       onSignedIn(principal);
     } catch (e) {
-      setError(errorCode(e) === 'FORBIDDEN' ? 'Staff sign-in uses the organiser identity provider in live mode (not configured in this build).' : describeError(e));
+      setError(errorCode(e) === 'FORBIDDEN' && !local ? 'Staff sign-in uses the organiser identity provider in live mode (not configured in this build).' : describeError(e));
     }
   }
 
   return (
-    <section className="card">
-      <h2>{role === 'vendor' ? 'Vendor desk' : 'Organiser cockpit'}: sign in</h2>
+    <section className="card sign-in">
+      <h2>{role === 'vendor' ? 'Vendor desk' : 'Organiser cockpit'}</h2>
+      <p className="fine">{role === 'vendor' ? 'Type the staff code your organiser gave you for your stall.' : 'Type your organiser code. You get one when you set up an event.'}</p>
       <form onSubmit={(e) => { e.preventDefault(); void submit(code); }}>
         <label htmlFor="staff-code">Staff code</label>
-        <input id="staff-code" value={code} onChange={(e) => setCode(e.target.value)} autoComplete="off" required />
+        <input id="staff-code" value={code} onChange={(e) => setCode(e.target.value)} autoComplete="off" placeholder={role === 'vendor' ? 'VEN-XXXX-XXXX-XXXX' : 'ORG-XXXX-XXXX-XXXX'} required />
         <button className="primary" type="submit">Sign in</button>
       </form>
       {error && <p role="alert" className="error">{error}</p>}
-      {local && (
+      {samplesApply && (
         <div className="samples">
-          <p className="fine">Local mode only: isolated sample staff (disabled in live mode).</p>
+          <p className="fine">Sample market (local only){role === 'organiser' ? '. Sign in as its organiser, then choose New event to set up your own.' : ''}</p>
           {SAMPLES[role]!.map((s) => <button key={s.code} onClick={() => void submit(s.code)}>{s.label}</button>)}
         </div>
       )}

@@ -1,4 +1,5 @@
 import type { Comparison, CompareRequest, FestiEvent, JoinResult, Observation, Pass, SessionPrincipal, Snapshot, Ticket } from './types.ts';
+import type { StaffCode } from './setup.ts';
 
 /** All routes live under /api. Path params are written {name}. */
 export const API_PREFIX = '/api';
@@ -38,10 +39,19 @@ export const ROUTES = {
   withdrawObservations: { method: 'DELETE', path: '/events/{eventId}/observations' },
   /** Local/demo only: advance the injected demo clock. Disabled in aws mode. */
   demoClock: { method: 'POST', path: '/demo/clock' },
+  // --- additive in contract 1.2: organiser event setup (no change to worker ports) ---
+  /** Organiser: create an event from an EventSetup. Returns staff codes and an organiser session for the new event. */
+  createEvent: { method: 'POST', path: '/events' },
+  /** Organiser of this event: replace its setup. Requires if-match-version = the event version. Seeded events are read-only. */
+  updateEvent: { method: 'PUT', path: '/events/{eventId}' },
+  /** Organiser of this event: the organiser and vendor staff codes. */
+  staffCodes: { method: 'GET', path: '/events/{eventId}/staff-codes' },
+  /** Sign out: delete the caller's session and clear the cookie. */
+  endSession: { method: 'DELETE', path: '/sessions/current' },
 } as const;
 
 /** Additive revision of contract v1. Worker ports are unchanged. */
-export const CONTRACT_REVISION = '1.1' as const;
+export const CONTRACT_REVISION = '1.2' as const;
 
 export type RouteName = keyof typeof ROUTES;
 
@@ -72,6 +82,10 @@ export interface RouteResponses {
   calledTickets: { tickets: Ticket[] };
   demoClock: { now: string; offsetSeconds: number };
   withdrawObservations: { withdrawn: true };
+  createEvent: SessionResponse & { event: FestiEvent; staffCodes: StaffCode[] };
+  updateEvent: { event: FestiEvent; staffCodes: StaffCode[] };
+  staffCodes: { staffCodes: StaffCode[] };
+  endSession: { signedOut: true };
 }
 
 export type RuntimeModeName = 'local-dev' | 'demo' | 'aws';

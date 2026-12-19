@@ -5,13 +5,14 @@ export * from './zones.ts';
  * Cross-platform FestiFlow API client (web and Expo). OWNER: lead.
  * Uses only fetch. No AWS, Node or DOM-specific imports.
  */
-import { API_PREFIX, DEADLINE_HEADER, REQUEST_ID_HEADER, ROUTES, SERVER_TIME_HEADER, buildPath } from '@festiflow/contracts';
+import { API_PREFIX, DEADLINE_HEADER, IF_VERSION_HEADER, REQUEST_ID_HEADER, ROUTES, SERVER_TIME_HEADER, buildPath } from '@festiflow/contracts';
 import type {
   ApiErrorBody,
   CallNextBody,
   CompareBody,
   DemoClockBody,
   ErrorCode,
+  EventSetup,
   GuestSessionBody,
   StaffSessionBody,
   JoinQueueBody,
@@ -71,9 +72,9 @@ export function createClient(options: ClientOptions) {
   const timeoutMs = options.timeoutMs ?? 8000;
   const newId = options.newRequestId ?? defaultRequestId;
 
-  async function call<N extends RouteName>(name: N, params: Record<string, string>, body?: unknown, requestId: string = newId()): Promise<ApiResult<RouteResponses[N]>> {
+  async function call<N extends RouteName>(name: N, params: Record<string, string>, body?: unknown, requestId: string = newId(), extraHeaders: Record<string, string> = {}): Promise<ApiResult<RouteResponses[N]>> {
     const route = ROUTES[name];
-    const headers: Record<string, string> = { accept: 'application/json', [REQUEST_ID_HEADER]: requestId, [DEADLINE_HEADER]: String(timeoutMs) };
+    const headers: Record<string, string> = { accept: 'application/json', ...extraHeaders, [REQUEST_ID_HEADER]: requestId, [DEADLINE_HEADER]: String(timeoutMs) };
     if (body !== undefined) headers['content-type'] = 'application/json';
     const token = options.getSessionToken ? await options.getSessionToken() : null;
     if (token) headers.authorization = `Bearer ${token}`;
@@ -119,6 +120,10 @@ export function createClient(options: ClientOptions) {
     event: (eventId: string) => call('event', { eventId }),
     calledTickets: (stallId: string) => call('calledTickets', { stallId }),
     demoClock: (body: DemoClockBody) => call('demoClock', {}, body),
+    createEvent: (body: EventSetup, requestId?: string) => call('createEvent', {}, body, requestId),
+    updateEvent: (eventId: string, body: EventSetup, version: number, requestId?: string) => call('updateEvent', { eventId }, body, requestId, { [IF_VERSION_HEADER]: String(version) }),
+    staffCodes: (eventId: string) => call('staffCodes', { eventId }),
+    endSession: () => call('endSession', {}),
   };
 }
 
