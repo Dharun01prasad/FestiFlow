@@ -1,6 +1,6 @@
 import { ApiError, checkEndpoint, createClient } from '@festiflow/client';
 import type { FestiClient } from '@festiflow/client';
-import { clearToken, getToken, setToken } from './storage';
+import { clearSession, getToken, setSession } from './storage';
 
 let serverOffsetMs = 0;
 export const serverNow = () => Date.now() + serverOffsetMs;
@@ -23,22 +23,30 @@ export async function unwrap<T>(p: Promise<{ data: T; serverTime: string | null 
   return r.data;
 }
 
-/** Resume this device's guest session for the event, or create one. The server binds the role. */
-export async function ensureGuestSession(baseUrl: string, eventId: string): Promise<void> {
+/** Resume this device's guest session for the event, or create one. The server binds the role. Returns the session id. */
+export async function ensureGuestSession(baseUrl: string, eventId: string): Promise<string> {
   const api = clientFor(baseUrl);
-  try {
+  const bind = async () => {
     const { token, principal } = await unwrap(api.guestSession({ eventId }));
     if (principal.role !== 'guest') throw new Error('Unexpected role');
-    await setToken(baseUrl, token);
+    await setSession(baseUrl, token, principal.sessionId);
+    return principal.sessionId;
+  };
+  try {
+    return await bind();
   } catch (e) {
     if (e instanceof ApiError && e.code === 'UNAUTHENTICATED') {
-      await clearToken(baseUrl);
-      const { token } = await unwrap(api.guestSession({ eventId }));
-      await setToken(baseUrl, token);
-      return;
+      await clearSession(baseUrl);
+      return bind();
     }
     throw e;
   }
+}
+
+/** Outcomes where the server may or may not have applied the request: keep the request id and retry it. */
+export function isTransient(e: unknown): boolean {
+  if (!(e instanceof ApiError)) return true;
+  return e.code === 'NETWORK' || e.code === 'TIMEOUT' || e.code === 'INTERNAL' || e.code === 'DEADLINE_EXCEEDED' || e.status === 429 || e.status >= 500;
 }
 
 const FRIENDLY: Record<string, string> = {

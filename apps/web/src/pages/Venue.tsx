@@ -120,7 +120,7 @@ function Rehearsal() {
         <h3>Paired comparison: same demand, two plans <span className="source-tag source-rehearsal">SYNTHETIC</span></h3>
         <PairedChart
           panels={panels}
-          caption="People still waiting after a sudden crowd, if staffing changes now. Same assumptions as the live comparison: no new arrivals, no travel, 60 s per guest per worker. The winner reverses when demand is balanced."
+          caption="People remaining (waiting or being served) after a sudden crowd, if staffing changes now. Same assumptions as the live comparison: no new arrivals, no travel, 60 s per guest per worker. The winner reverses when demand is balanced."
         />
       </section>
 
@@ -129,7 +129,8 @@ function Rehearsal() {
         <select id="decision-scenario" value={scenario} onChange={(e) => setScenario(Number(e.target.value))}>
           {REPLAY_SCENARIOS.map((s, i) => <option key={i} value={i}>{s.request.snapshot.queues.map((q) => `${q.waiting} ${q.stallId}`).join(' / ')}</option>)}
         </select>
-        <DecisionPanel event={event} comparison={comparison} plans={plans} sourceLabel="SYNTHETIC" />
+        {/* keyed by scenario: an approval never carries over to different demand */}
+        <DecisionPanel key={scenario} event={event} comparison={comparison} plans={plans} sourceLabel="SYNTHETIC" />
       </section>
     </div>
   );

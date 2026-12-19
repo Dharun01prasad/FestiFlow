@@ -1,5 +1,5 @@
 /**
- * Paired comparison: people still waiting, minute by minute, for the same demand
+ * Paired comparison: people remaining (waiting or being served), minute by minute, for the same demand
  * under two staffing plans. Step lines (service happens in whole service slots),
  * one panel per demand scenario, shared y scale so panels compare honestly.
  */
@@ -31,7 +31,7 @@ export function PairedChart({ panels, caption }: { panels: PairedPanel[]; captio
         <summary>Show the numbers as a table</summary>
         {panels.map((p) => (
           <table key={p.title} className="data">
-            <caption>{p.title}: people still waiting</caption>
+            <caption>{p.title}: people remaining (waiting or being served)</caption>
             <thead><tr><th scope="col">Minute</th>{p.series.map((s) => <th key={s.planId} scope="col">{s.label}</th>)}</tr></thead>
             <tbody>
               {p.series[0]!.points.filter((pt) => pt.minute % 5 === 0 || pt.minute === p.series[0]!.points.length - 1).map((pt) => (
@@ -73,7 +73,7 @@ function Panel({ panel, yMax, xMax }: { panel: PairedPanel; yMax: number; xMax: 
         }}
         onPointerLeave={() => setHover(null)}
       >
-        <desc id={`${titleId}-d`}>{panel.series.map((s) => `${s.label} clears in ${s.clearSeconds === null ? 'never' : `${s.clearSeconds / 60} minutes`}`).join('; ')}. Recommended: {rec?.label}.</desc>
+        <desc id={`${titleId}-d`}>People remaining (waiting or being served). {panel.series.map((s) => `${s.label} clears in ${s.clearSeconds === null ? 'never' : `${s.clearSeconds / 60} minutes`}`).join('; ')}. Recommended: {rec?.label}.</desc>
         {yTicks.map((v) => (
           <g key={v}>
             <line x1={M.l} x2={W - M.r} y1={y(v)} y2={y(v)} stroke="#E3E8EE" />
@@ -99,7 +99,7 @@ function Panel({ panel, yMax, xMax }: { panel: PairedPanel; yMax: number; xMax: 
             <text x={Math.min(x(hover) + 12, W - 124)} y={M.t + 13} className="tip">Minute {hover}</text>
             {panel.series.map((s, i) => (
               <text key={s.planId} x={Math.min(x(hover) + 12, W - 124)} y={M.t + 27 + i * 14} className="tip">
-                <tspan fill={SERIES[i]}>■</tspan> {s.label}: {s.points[hover]?.waiting ?? 0} waiting
+                <tspan fill={SERIES[i]}>■</tspan> {s.label}: {s.points[hover]?.waiting ?? 0} remaining
               </text>
             ))}
           </g>
