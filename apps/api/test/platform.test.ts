@@ -2,8 +2,8 @@
 // Runs against the real queue and simulation modules.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { createManualClock, makeWinterMarketEvent, setupFromEvent } from '@festiflow/contracts';
-import type { EventSetup } from '@festiflow/contracts';
+import { createManualClock, fromVenueMetres, makeWinterMarketEvent, setupFromEvent } from '@festiflow/contracts';
+import type { EventSetup, VenueGeoAnchor } from '@festiflow/contracts';
 import { queueModule } from '@festiflow/queue';
 import { simulationModule } from '@festiflow/simulation';
 import { createApp } from '../src/app.ts';
@@ -37,7 +37,10 @@ function make(mode: 'local-dev' | 'aws' = 'local-dev') {
 }
 type H = ReturnType<typeof make>;
 
-function setup(): EventSetup {
+const GEO: VenueGeoAnchor = { originLat: 13.0, originLng: 80.2, rotationDeg: 0 };
+const at = (x: number, y: number) => fromVenueMetres(GEO, x, y);
+
+function setup(geo: VenueGeoAnchor | null = null): EventSetup {
   const s = setupFromEvent(makeWinterMarketEvent('template'));
   return {
     ...s, name: 'Harbour Night Market', trainedWorkers: 4,
@@ -50,7 +53,7 @@ function setup(): EventSetup {
       { id: 'library', name: 'Library', ticketPrefix: 'Y', kind: 'activity', zoneId: 'z-postcards', lanes: [] },
       { id: 'stage-tent', name: 'Stage tent', ticketPrefix: 'F', kind: 'activity', zoneId: 'z-stage', lanes: [] },
     ],
-    geo: null,
+    geo,
   };
 }
 
@@ -60,9 +63,9 @@ async function signUp(h: H, body: Record<string, unknown>) {
   return r.json as { token: string; account: { id: string; orgId: string | null; stallId: string | null; eventId: string | null } };
 }
 
-async function world(h: H) {
+async function world(h: H, geo: VenueGeoAnchor | null = null) {
   const org = await signUp(h, { role: 'organiser', name: 'Maya', email: 'maya@harbour.example', organisation: 'Harbour Events' });
-  const created = await h.call('POST', '/api/events', { token: org.token, body: setup() });
+  const created = await h.call('POST', '/api/events', { token: org.token, body: setup(geo) });
   assert.equal(created.status, 201, JSON.stringify(created.json));
   const eventId = created.json.event.id as string;
   const inviteFor = (stallId: string) => created.json.staffCodes.find((c: { stallId: string | null }) => c.stallId === stallId).code as string;
@@ -213,20 +216,110 @@ test('vendor desk: pause, closing time, delay and counters shape what visitors s
   assert.equal((await h.call('PUT', '/api/desk', { token: vendor.token, body: { delaySeconds: -5 } })).status, 400);
 });
 
-test('advice points to the nearest warm place, not the first one listed', async () => {
+test('walking advice comes from pinned stalls (nearest warm place), not from the drawn layout', async () => {
   const h = make();
-  const { eventId } = await world(h);
+  const { org, eventId, vendor } = await world(h, GEO);
   const g = (await h.call('POST', '/api/sessions/guest', { body: {} })).json.token as string;
   for (let i = 0; i < 6; i++) {
     const t = (await h.call('POST', '/api/sessions/guest', { body: {} })).json.token as string;
     await h.call('POST', `/api/events/${eventId}/tickets`, { token: t, body: { stallId: 'dumplings' } });
   }
   await h.call('POST', `/api/events/${eventId}/tickets`, { token: g, body: { stallId: 'dumplings' } });
-  const p = (await h.call('GET', '/api/me/passes', { token: g })).json.passes[0];
-  // The library is listed first, but from the dumplings area the stage tent is nearer (90 s vs 120 s each way).
+  // Nothing pinned yet: no walking advice from the sketch.
+  let p = (await h.call('GET', '/api/me/passes', { token: g })).json.passes[0];
+  assert.equal(p.activityName, null);
+  assert.equal(p.pass.advice.kind, 'unavailable');
+
+  // The vendor pins the stall at (10, 10); the organiser places both warm places. The library is listed first but is far away.
+  assert.equal((await h.call('PUT', '/api/desk/pin', { token: vendor.token, body: { ...at(10, 10), accuracyM: 8 } })).status, 200);
+  assert.equal((await h.call('PUT', `/api/org/events/${eventId}/pins/library`, { token: org.token, body: { x: 55, y: 35 } })).status, 200);
+  assert.equal((await h.call('PUT', `/api/org/events/${eventId}/pins/stage-tent`, { token: org.token, body: { x: 22, y: 15 } })).status, 200);
+  p = (await h.call('GET', '/api/me/passes', { token: g })).json.passes[0];
   assert.equal(p.activityName, 'Stage tent');
   assert.equal(p.pass.advice.activityStallId, 'stage-tent');
   assert.equal(p.pass.advice.kind, 'roam');
+  // 13 m straight line x 1.3 detour / 0.8 m/s = 21 s each way, plus the 60 s buffer back.
+  assert.equal(p.pass.advice.requiredSeconds, 21 + 21 + 60);
+});
+
+test('vendor pins the stall once, from inside the venue and with an accurate reading; organiser can reset it', async () => {
+  const h = make();
+  const { org, eventId, vendor } = await world(h, GEO);
+  const pin = (body: unknown) => h.call('PUT', '/api/desk/pin', { token: vendor.token, body });
+  assert.equal((await h.call('GET', '/api/desk', { token: vendor.token })).json.pin, null);
+  assert.equal((await h.call('GET', '/api/desk', { token: vendor.token })).json.venueLocated, true);
+  const vague = await pin({ ...at(10, 10), accuracyM: 45 });
+  assert.equal(vague.status, 400);
+  assert.match(vague.json.error.message, /accurate to about 45 m/);
+  assert.equal((await pin({ ...at(200, 10), accuracyM: 5 })).status, 400, 'outside the geofence');
+  const ok = await pin({ ...at(12, 8), accuracyM: 6 });
+  assert.equal(ok.status, 200);
+  assert.equal(ok.json.pin.pinnedBy, 'vendor');
+  assert.ok(Math.abs(ok.json.pin.x - 12) < 0.2 && Math.abs(ok.json.pin.y - 8) < 0.2);
+  // Static: a second pin is refused, even from somewhere else.
+  const again = await pin({ ...at(40, 30), accuracyM: 6 });
+  assert.equal(again.status, 409);
+
+  // The public map shows the drawn centre and the pin.
+  const map = (await h.call('GET', `/api/events/${eventId}/map`)).json;
+  const d = map.stalls.find((s: { stallId: string }) => s.stallId === 'dumplings');
+  assert.ok(d.pin && d.movedMetres !== null);
+  assert.equal(map.stalls.find((s: { stallId: string }) => s.stallId === 'cider').pin, null);
+
+  // Another organisation cannot reset it; the event's organiser can, and the vendor pins again.
+  const rival = await signUp(h, { role: 'organiser', name: 'R', email: 'r@example.org', organisation: 'Rival' });
+  assert.equal((await h.call('DELETE', `/api/org/events/${eventId}/pins/dumplings`, { token: rival.token })).status, 403);
+  assert.equal((await h.call('DELETE', `/api/org/events/${eventId}/pins/dumplings`, { token: org.token })).status, 200);
+  assert.equal((await pin({ ...at(40, 30), accuracyM: 6 })).status, 200);
+});
+
+test('without a venue location nothing can be pinned and presence is refused', async () => {
+  const h = make();
+  const { eventId, vendor } = await world(h);
+  assert.equal((await h.call('GET', '/api/desk', { token: vendor.token })).json.venueLocated, false);
+  assert.equal((await h.call('PUT', '/api/desk/pin', { token: vendor.token, body: { ...at(10, 10), accuracyM: 5 } })).status, 403);
+  const g = (await h.call('POST', '/api/sessions/guest', { body: {} })).json.token as string;
+  assert.equal((await h.call('PUT', `/api/events/${eventId}/presence`, { token: g, body: { cell: 'c1-1', observedAt: '2026-12-19T18:00:00.000Z' } })).status, 403);
+});
+
+test('presence takes only a coarse cell; organisers see counts for cells with at least 3 people; cells expire', async () => {
+  const h = make();
+  const { org, eventId } = await world(h, GEO);
+  const now = () => h.clock.now().toISOString();
+  const guests: string[] = [];
+  for (let i = 0; i < 5; i++) guests.push((await h.call('POST', '/api/sessions/guest', { body: {} })).json.token as string);
+  const put = (token: string, body: unknown) => h.call('PUT', `/api/events/${eventId}/presence`, { token, body });
+
+  // Coordinates are refused outright, so is a cell outside the grid.
+  const withCoords = await put(guests[0]!, { cell: 'c1-1', observedAt: now(), lat: 13, lng: 80 });
+  assert.equal(withCoords.status, 400);
+  assert.equal((await put(guests[0]!, { cell: 'c99-1', observedAt: now() })).status, 400);
+  assert.equal((await put(guests[0]!, { cell: 'c1-1', observedAt: '2026-12-19T17:00:00.000Z' })).status, 400, 'stale');
+  // Only a visitor session may send presence.
+  assert.ok([401, 403].includes((await put(org.token, { cell: 'c1-1', observedAt: now() })).status));
+
+  for (const g of guests.slice(0, 3)) assert.equal((await put(g, { cell: 'c1-1', observedAt: now() })).status, 200);
+  for (const g of guests.slice(3)) assert.equal((await put(g, { cell: 'c4-2', observedAt: now() })).status, 200);
+  // Sending again moves the visitor; it never adds a second entry.
+  await put(guests[0]!, { cell: 'c1-1', observedAt: now() });
+
+  let live = (await h.call('GET', `/api/org/events/${eventId}/live`, { token: org.token })).json;
+  assert.deepEqual(live.heat, [{ cell: 'c1-1', col: 1, row: 1, count: 3 }]);
+  assert.equal(live.hiddenCells, 1, 'the cell with 2 people is hidden');
+  assert.equal(live.sharing, 5);
+  assert.equal(live.minCount, 3);
+  assert.ok(!JSON.stringify(live).includes('"lat":13'), 'no visitor coordinates anywhere');
+  // Visitors cannot read the live map.
+  assert.ok([401, 403].includes((await h.call('GET', `/api/org/events/${eventId}/live`, { token: guests[0] })).status));
+
+  // Stopping sharing forgets the cell at once; the rest expire after 90 s.
+  await h.call('DELETE', `/api/events/${eventId}/presence`, { token: guests[0] });
+  live = (await h.call('GET', `/api/org/events/${eventId}/live`, { token: org.token })).json;
+  assert.deepEqual(live.heat, []);
+  assert.equal(live.sharing, 4);
+  h.clock.advanceSeconds(91);
+  live = (await h.call('GET', `/api/org/events/${eventId}/live`, { token: org.token })).json;
+  assert.equal(live.sharing, 0);
 });
 
 test('organiser sees vendors, invite codes and visitors; removing a vendor ends their access', async () => {
@@ -277,6 +370,13 @@ test('simulation: demo accounts, simulated visitors joining and being served, la
   const overview = await h.call('GET', '/api/org', { token: organiser.json.token });
   assert.equal(overview.json.events[0].id, 'winter-market-live');
   assert.equal(overview.json.events[0].stalls.filter((x: { kind: string }) => x.kind === 'queue').length, 3);
+  // Live map: stalls pinned by the simulated vendors (cocoa and bakery swapped sides, photos unpinned), crowd heat from simulated phones.
+  const live = (await h.call('GET', '/api/org/events/winter-market-live/live', { token: organiser.json.token })).json;
+  const pinned = Object.fromEntries(live.map.stalls.map((st: { stallId: string; pin: unknown; movedMetres: number | null }) => [st.stallId, st.pin ? st.movedMetres : null]));
+  assert.equal(pinned.photos, null);
+  assert.ok(pinned.cocoa > 10 && pinned.bakery > 10, 'cocoa and bakery were pinned away from where they were drawn');
+  assert.ok(live.sharing > 0 && live.heat.length > 0);
+  assert.ok(live.heat.every((c: { count: number }) => c.count >= 3));
   const visitors = await h.call('GET', '/api/org/visitors', { token: organiser.json.token });
   assert.ok(visitors.json.visitors.every((v: { simulated: boolean; visitor: string }) => v.simulated && v.visitor === 'Simulated visitor'));
   const cocoa = await h.call('POST', '/api/demo/signin', { body: { account: 'vendor-cocoa' } });

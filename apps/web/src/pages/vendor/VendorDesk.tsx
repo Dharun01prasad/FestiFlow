@@ -16,6 +16,7 @@ import { usePoll } from '../../lib/usePoll.ts';
 import { QrImage } from '../../components/QrImage.tsx';
 import { Scanner } from '../../components/Scanner.tsx';
 import { SimulationPill } from '../../components/SimulationPill.tsx';
+import { StallPinCard } from '../../components/StallPinCard.tsx';
 import { useTick } from '../../components/useTick.ts';
 import { Avatar, Badge, Empty, Icon, Modal, Notice, Spinner, Stat } from '../../components/ui/index.tsx';
 
@@ -150,6 +151,7 @@ function Desk() {
               </ol>
             )}
           </section>
+          <StallPinCard d={d} onPinned={(v) => { setView(v); setMsg({ tone: 'ok', text: 'Stall pinned. The organiser\'s map and visitors\' walking times now use it.' }); }} />
           <StallSettings d={d} busy={busy} nowIso={nowIso} onSave={ops} />
         </aside>
       </div>

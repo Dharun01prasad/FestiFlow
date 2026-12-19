@@ -6,6 +6,7 @@
  * desk, the organiser's lists, and the local-only simulation that drives a demo market.
  */
 import type { IsoUtc, Lane, Pass, Role, Seconds, SessionPrincipal, Stall, StallKind, Ticket, TicketStatus } from './types.ts';
+import type { StallPin } from './location.ts';
 
 export type AccountRole = 'organiser' | 'vendor' | 'visitor';
 
@@ -151,6 +152,9 @@ export interface DeskView {
   /** Seconds to clear everyone waiting at the current pace, including the delay. */
   estClearSeconds: Seconds | null;
   callWindowSeconds: Seconds;
+  /** Contract 2.1: where the stall was pinned (once), and whether the event has a venue location at all. */
+  pin: StallPin | null;
+  venueLocated: boolean;
   sampledAt: IsoUtc;
 }
 

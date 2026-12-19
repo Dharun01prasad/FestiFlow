@@ -110,7 +110,9 @@ test('the Simulation button runs a demo market with ready-made accounts', async 
   await page.goto('/');
   await page.getByTestId('simulation-button').click();
   await expect(page).toHaveURL(/\/simulation/);
-  await page.getByTestId('sim-start').click();
+  // Another test may have started it already on this server.
+  await expect(page.getByTestId('sim-start').or(page.getByTestId('sim-stop'))).toBeVisible();
+  if (await page.getByTestId('sim-start').isVisible()) await page.getByTestId('sim-start').click();
   await expect.poll(async () => Number(await page.getByTestId('sim-waiting').textContent()), { timeout: 20_000 }).toBeGreaterThan(0);
 
   // The demo organiser account opens the dashboard with the simulated event live.

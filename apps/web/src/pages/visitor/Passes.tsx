@@ -1,11 +1,14 @@
 import { useEffect, useRef, useState } from 'react';
-import type { AdviceKind, PassView, ReturnAdvice } from '@festiflow/contracts';
+import type { AdviceKind, PassView, ReturnAdvice, VenueMap } from '@festiflow/contracts';
 import { data, visitorApi } from '../../lib/api.ts';
 import { describeError, errorCode } from '../../lib/errors.ts';
+import { useVisitorLocation, walkFrom } from '../../lib/location.ts';
+import type { Fix } from '../../lib/location.ts';
 import { groupProof, passPayload } from '../../lib/passStore.ts';
 import { linkTo } from '../../lib/router.ts';
 import { formatClock, formatDuration, formatWait, secondsUntil } from '../../lib/serverTime.ts';
 import { usePoll } from '../../lib/usePoll.ts';
+import { LocationCard } from '../../components/LocationCard.tsx';
 import { QrImage } from '../../components/QrImage.tsx';
 import { useTick } from '../../components/useTick.ts';
 import { Badge, Empty, Icon, Notice, PageHead, Spinner } from '../../components/ui/index.tsx';
@@ -35,11 +38,18 @@ export function Passes({ highlight }: { highlight: string | null }) {
   const [notifyState, setNotifyState] = useState<NotificationPermission | 'unsupported'>(() => ('Notification' in window ? Notification.permission : 'unsupported'));
   const previous = useRef<Map<string, AdviceKind>>(new Map());
   useTick();
+  // Location is per event: use the event of the first pass that has a venue location.
+  const eventId = passes[0]?.eventId ?? null;
+  const mapPoll = usePoll(async () => (eventId ? (await data(visitorApi.eventMap(eventId))) : null), [eventId], Boolean(eventId), 60_000);
+  const map: VenueMap | null = mapPoll.last && mapPoll.last.eventId === eventId && mapPoll.last.geo ? mapPoll.last : null;
+  const loc = useVisitorLocation(map);
+  const liveFix = loc.phase === 'sharing' && loc.inside ? loc.fix : null;
+  const effective = (p: PassView) => liveAdvice(p, map, liveFix);
 
   useEffect(() => {
     if (poll.stale) return;
     for (const p of passes) {
-      const kind = p.pass.advice.kind;
+      const kind = effective(p)?.kind ?? p.pass.advice.kind;
       const before = previous.current.get(p.pass.ticket.id);
       if (before && before !== kind && (kind === 'go-to-counter' || kind === 'return-now')) {
         const text = kind === 'go-to-counter' ? `${p.pass.ticket.number} at ${p.stallName} is called. Go to the counter now.` : `${p.pass.ticket.number}: head back to ${p.stallName} now.`;
@@ -48,7 +58,8 @@ export function Passes({ highlight }: { highlight: string | null }) {
       }
       previous.current.set(p.pass.ticket.id, kind);
     }
-  }, [passes, poll.stale]);
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [passes, poll.stale, liveFix?.x, liveFix?.y]);
 
   if (auth.status === 'loading') return <Spinner label="Loading your passes" />;
   if (auth.status === 'error') return <Notice tone="danger" role="alert">Can't reach FestiFlow right now. Check your connection and reload.</Notice>;
@@ -68,6 +79,7 @@ export function Passes({ highlight }: { highlight: string | null }) {
           <Icon name="bell" size={18} /> Alert me when it's my turn
         </button>
       )}
+      {signedIn && map && passes.length > 0 && <LocationCard loc={loc} eventName={map.eventName} />}
       {poll.stale && <Notice tone="warn" role="status">Connection problems. Showing your passes from {formatClock(poll.lastOkAt)}; advice is paused until we reconnect.</Notice>}
 
       {!signedIn || (poll.lastOkAt && passes.length === 0) ? (
@@ -84,7 +96,7 @@ export function Passes({ highlight }: { highlight: string | null }) {
         poll.failures ? <Notice tone="danger" role="alert">{describeError(poll.error)} <button className="sm" onClick={poll.refresh}>Try again</button></Notice> : <Spinner label="Loading your passes" />
       ) : (
         <div className="pass-list">
-          {passes.map((p) => <PassCard key={p.pass.ticket.id} view={p} stale={poll.stale} fresh={highlight === p.pass.ticket.id} onChanged={poll.refresh} />)}
+          {passes.map((p) => <PassCard key={p.pass.ticket.id} view={p} live={effective(p)} stale={poll.stale} fresh={highlight === p.pass.ticket.id} onChanged={poll.refresh} />)}
           {passes.length < max && (
             <a className="add-pass" href="/stalls" onClick={linkTo('/stalls')}><Icon name="plus" size={18} /> Join another queue <span className="muted">({max - passes.length} left)</span></a>
           )}
@@ -97,14 +109,14 @@ export function Passes({ highlight }: { highlight: string | null }) {
   );
 }
 
-function PassCard({ view, stale, fresh, onChanged }: { view: PassView; stale: boolean; fresh: boolean; onChanged: () => void }) {
+function PassCard({ view, live, stale, fresh, onChanged }: { view: PassView; live: LiveAdvice | null; stale: boolean; fresh: boolean; onChanged: () => void }) {
   const { pass } = view;
   const t = pass.ticket;
   const called = t.status === 'called';
   const [show, setShow] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const advice = ADVICE[pass.advice.kind];
+  const advice = live ? { ...ADVICE[live.kind], title: live.title } : ADVICE[pass.advice.kind];
   const left = secondsUntil(t.expiresAt);
 
   async function leave() {
@@ -154,7 +166,7 @@ function PassCard({ view, stale, fresh, onChanged }: { view: PassView; stale: bo
           <Icon name={advice.icon} />
           <div>
             <strong>{advice.title}</strong>
-            <p>{adviceText(pass.advice, view.activityName)}</p>
+            <p>{live ? live.text : adviceText(pass.advice, view.activityName)}</p>
           </div>
         </div>
       )}
@@ -184,6 +196,27 @@ function PassCard({ view, stale, fresh, onChanged }: { view: PassView; stale: bo
       </footer>
     </article>
   );
+}
+
+interface LiveAdvice { kind: AdviceKind; title: string; text: string }
+
+/**
+ * Advice from where the visitor actually is (worked out on this device). Only when the stall
+ * is pinned and the visitor is sharing from inside the venue; otherwise the server's advice.
+ */
+function liveAdvice(view: PassView, map: VenueMap | null, fix: Fix | null): LiveAdvice | null {
+  if (!map || !fix || map.eventId !== view.eventId) return null;
+  const walk = walkFrom(fix, map, view.pass.ticket.stallId);
+  if (!walk) return null;
+  const t = view.pass.ticket;
+  const away = walk.nearby ? 'You\'re right by the stall.' : `It's about ${formatWait(walk.seconds).replace('~', '')} walk from where you are.`;
+  if (t.status === 'called') return { kind: 'go-to-counter', title: ADVICE['go-to-counter'].title, text: `${away} Show your pass at the counter.` };
+  const eta = view.pass.etaSeconds;
+  if (t.status !== 'waiting' || eta === null) return null;
+  if (walk.nearby) return { kind: 'stay', title: 'You\'re close by', text: 'Stay around here; we\'ll alert you when it\'s your turn.' };
+  const need = walk.seconds + map.returnBufferSeconds;
+  if (eta <= need) return { kind: 'return-now', title: 'Head back now', text: `${away} Your turn is in ${formatWait(eta).replace('~', 'about ')}.` };
+  return { kind: 'roam', title: 'You have time', text: `${away} Start heading back in ${formatWait(eta - need).replace('~', 'about ')}; we'll alert you.` };
 }
 
 function adviceText(advice: ReturnAdvice, place: string | null | undefined): string {

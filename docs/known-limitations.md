@@ -4,11 +4,12 @@
 
 - **Android device and APK.** The build machine has no Android SDK or adb, so no APK has been built and no phone or emulator has been tested. What is verified: TypeScript, jest-expo component tests, the Android Hermes bundle (`expo export`), and the guest app's network path against the real API (`e2e/mobile-protocol.spec.ts`, from Node).
 - **AWS in the cloud.** Nothing is deployed. The "AWS execution" is the real Lambda handler inside the official AWS Lambda runtime container via SAM CLI (`npm run aws:local`), and DynamoDB Local for storage. A hosted deployment needs Dharun's separate approval of plan and spend.
+- **Location on real phones.** Stall pins, the geofence and on-device walking times are tested with emulated browser geolocation (Playwright) and unit tests, not on a real phone at a real venue. GPS error (5-20 m outdoors) limits walking times between nearby stalls.
 - **Physical outcomes.** FestiFlow has not been run at a real market. No reduction in physical waiting, cold exposure or crowding has been measured.
 
 ## By design
 
-- **Not a crowd-safety system.** Zone counts come only from phones that opted in. They undercount by an unknown amount and are not a density or safety assessment.
+- **Not a crowd-safety system.** Crowd heat and zone counts come only from phones that opted in, and squares with fewer than 3 are hidden. They undercount by an unknown amount and are not a density or safety assessment.
 - **Staffing comparison model.** It assumes no new arrivals, no travel, and a fixed service time per guest per worker. Real service times vary, and the comparison shows its assumptions next to every result.
 - **Synthetic rehearsal.** The 1,000-visitor surge uses simultaneous entry, uniform stall choice, and fixed walking and service times. Long-tail waits extend beyond the 30-minute replay.
 - **Accounts are basic.** Email and password with scrypt hashing, HttpOnly session cookies, a 15-minute lock after 5 failed sign-ins. There is **no email verification, password reset, account deletion or 2FA**, and emails are never sent. A production deployment needs a managed identity service (for example Cognito).
@@ -29,5 +30,7 @@
 - **Location edge cases.** A reading counts only if its whole accuracy disk is inside one zone, so guests near zone edges or with poor GPS are not counted. Zone sharing needs the venue anchor (`FESTIFLOW_VENUE_ANCHOR`).
 - **Event edits.** An update checks the event version, but the version check and the write are separate key-value operations. Two organisers saving the same event (or a vendor changing counters) at the same instant on separate API processes could lose one change.
 - **Organiser lists scan.** The overview and visitor list read every stall's ticket history on each refresh. Fine for a market; a large festival would need an index.
+- **Location on the web is foreground only.** The browser stops sharing when the page is closed or the phone is locked. The venue is the 60 × 40 m grid (plus a 15 m margin), so a larger site needs a bigger grid.
+- **Pins need the venue location.** Without it, stalls can't be pinned, walking advice is off and the live map shows only the drawn plan.
 - **Camera scanning.** Browsers only open the camera on `https://` or `localhost`. On a plain-HTTP LAN address the scanner says so and offers the typed code or link instead.
 - **IPv6 plain HTTP.** The guest app allows plain HTTP only to private IPv4, emulator and loopback hosts. IPv6 private addresses need HTTPS.

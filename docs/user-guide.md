@@ -29,6 +29,7 @@ One email can hold one account per role. After 5 wrong passwords, sign-in for th
   - **Head back now:** it's nearly your turn.
 - **When you're called** the pass turns green, shows a countdown and a **one-time QR and code**. Show it at the counter before the countdown ends, or the pass becomes a no-show. The phone vibrates and, if you allowed notifications, shows one.
 - **Leave queue** gives your place to the next person.
+- **Walking times from where you are (optional):** on My passes, press **Turn on location**. You're asked once whether you're at the event. While you're inside, your pass shows how far you are from the stall and tells you when to head back. Your phone does this itself. FestiFlow only receives which 10 m square you're in, for the organiser's crowd map, never your coordinates. **Turn off** stops it immediately. Location needs an https page.
 - A paused stall keeps your place. A stall past its closing time, or whose wait would run past closing ("last orders"), stops taking new passes.
 
 ## Vendor desk
@@ -41,12 +42,14 @@ One email can hold one account per role. After 5 wrong passwords, sign-in for th
   - **Closing time:** last orders are automatic.
   - **Time per guest** and **Open counters** (limited by the trained staff the organiser set).
   - **Note for guests**, shown on the stall list (for example "Card payments only").
+- **Pin your stall's location** (once, when you've set up): answer "Are you standing inside your stall?", and the desk takes one accurate reading. The organiser's map moves your stall to where you really are, and visitors get walking times to you. A wrong pin can only be reset by the organiser.
 - **Stall QR** shows the join QR to put on display.
 
 ## Organiser
 
 - **Overview:** live waiting, called and served totals, and a table per event with each stall's queue, counters, wait to join and status. Refreshes every 5 s.
 - **Events → New event:** start blank or from the winter market template. See [organiser-guide.md](organiser-guide.md) for the form. Saving gives you a join QR per stall and a vendor invite code per stall (**QR & invites**).
+- **Live map:** the venue as it is on the day. Areas move to where vendors pinned their stalls; the drawn plan stays as a dashed outline. Busy 10 m squares are shaded with a count (only squares with 3 or more visitors who opted in), and each stall shows its queue. Switch between **Map** and **3D**. Place warm places by clicking **Place** and then the map, and **Reset** a wrong vendor pin.
 - **Vendors:** everyone who signed up with your invite codes, their stall and when they were last at the desk. **Remove** signs them out everywhere and stops their account working. Unused invite codes are listed so you can hand them out.
 - **Visitors:** everyone in a queue right now, plus anyone who finished in the last two hours, with ticket, stall, status and how long they waited. Visitors without an account show as "Guest".
 
@@ -64,6 +67,6 @@ The **Simulation** button (header, or `/simulation`) works in local and demo mod
 | Vendor: Santa photos | `photos@demo.festiflow` |
 | Visitor | `visitor@demo.festiflow` |
 
-Simulated visitors then join the queues. Simulated staff call and check them in, and a few don't show up or leave. Everything runs through the real queue engine, so every screen behaves as it would at a real market. Turn off **Simulated staff serve the queues** to serve every guest yourself from a vendor desk.
+The demo market has a venue location. Hot cocoa and the bakery are pinned on each other's side of the market, so the live map visibly follows the pins. Santa photos is left for you to pin from its vendor desk (**Demo: pin at the drawn spot**), and the visitor app offers **Use a demo position**, since nobody is standing at the demo venue. Simulated visitors then join the queues. Simulated staff call and check them in, and a few don't show up or leave. Everything runs through the real queue engine, so every screen behaves as it would at a real market. Turn off **Simulated staff serve the queues** to serve every guest yourself from a vendor desk.
 
 Simulated visitors are labelled "Simulated visitor" everywhere and only use the simulation's own event. Real visitors who join it (for example the demo visitor) are never checked in by simulated staff: check them in from the vendor desk. **Stop simulation** stops new arrivals and serving. The accounts and event stay until the server restarts (in-memory store).

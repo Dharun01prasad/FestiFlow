@@ -27,6 +27,8 @@ import {
   parseRedeemBody,
   requireId,
   secondsBetween,
+  toVenueMetres,
+  walkSecondsBetween,
 } from '@festiflow/contracts';
 import type {
   Clock,
@@ -44,7 +46,9 @@ import type {
   SimulationModule,
   Snapshot,
   StaffCode,
+  Stall,
   StallOps,
+  StallPin,
   StallStatus,
   Ticket,
   TicketRecord,
@@ -54,6 +58,7 @@ import type { KvStore } from './kv.ts';
 import { createRouter } from './router.ts';
 import type { RouteContext, RouteHandler } from './router.ts';
 import { platformHandlers } from './platform.ts';
+import { locationHandlers } from './location.ts';
 import { createSimulation } from './simulation.ts';
 
 export const SESSION_TTL_SECONDS = 12 * 60 * 60;
@@ -132,6 +137,8 @@ export interface MintedCode { role: 'organiser' | 'vendor'; eventId: string; sta
 export interface PassIndexRow { ticketId: string; eventId: string; stallId: string; proof: string | null; joinedAt: string }
 export interface TicketOwner { visitorKey: string; name: string | null; simulated: boolean }
 export interface Visitor { key: string; name: string | null; simulated: boolean }
+/** KV `stallpin#{eventId}/{stallId}`: a stall's pinned place (not a person). */
+export type StoredPin = Omit<StallPin, 'x' | 'y'>;
 
 /** Stable key for a visitor: their account, or the anonymous session. */
 export const visitorKeyOf = (p: SessionPrincipal) => (p.userId ? `u_${p.userId}` : p.sessionId);
@@ -316,11 +323,32 @@ function buildCore(cfg: AppConfig) {
 
   // ------------------------------------------------------------ visitor passes
 
-  function nearestActivity(event: FestiEvent, zoneId: string) {
-    const walk = (from: string, to: string) => event.walkingTimes.find((w) => w.fromZoneId === from && w.toZoneId === to)?.seconds;
+  /** Stall pins with venue metres from the event's anchor. Pins are dropped when the event has no anchor. */
+  async function stallPins(event: FestiEvent): Promise<Record<string, StallPin>> {
+    if (!event.geo) return {};
+    const out: Record<string, StallPin> = {};
+    for (const { sk, value } of await cfg.kv.list<StoredPin>(`stallpin#${event.id}`)) {
+      if (!event.stalls.some((s) => s.id === sk)) continue;
+      const [x, y] = toVenueMetres(event.geo, value.lat, value.lng);
+      out[sk] = { ...value, x: Math.round(x * 10) / 10, y: Math.round(y * 10) / 10 };
+    }
+    return out;
+  }
+
+  /**
+   * The warm place with the shortest walk from this stall. From 2.1 walking times come from where
+   * stalls were pinned on the day; organiser-drawn layouts no longer give walking times. The seeded
+   * fixture events keep their fixture walking times.
+   */
+  function nearestActivity(event: FestiEvent, stall: Stall, pins: Record<string, StallPin>) {
     let best: { id: string; name: string; there: number; back: number } | null = null;
-    for (const a of event.stalls.filter((s) => s.kind === 'activity' && s.zoneId !== zoneId)) {
-      const there = walk(zoneId, a.zoneId), back = walk(a.zoneId, zoneId);
+    const here = pins[stall.id];
+    const walk = (from: string, to: string) => event.walkingTimes.find((w) => w.fromZoneId === from && w.toZoneId === to)?.seconds;
+    for (const a of event.stalls.filter((s) => s.kind === 'activity' && s.id !== stall.id)) {
+      let there: number | undefined, back: number | undefined;
+      const pa = pins[a.id];
+      if (here && pa) there = back = walkSecondsBetween([here.x, here.y], [pa.x, pa.y]);
+      else if (isSeededEvent(event.id) && a.zoneId !== stall.zoneId) { there = walk(stall.zoneId, a.zoneId); back = walk(a.zoneId, stall.zoneId); }
       if (there === undefined || back === undefined) continue;
       if (!best || there + back < best.there + best.back) best = { id: a.id, name: a.name, there, back };
     }
@@ -332,7 +360,7 @@ function buildCore(cfg: AppConfig) {
     const t = pass.ticket;
     const stall = event.stalls.find((s) => s.id === t.stallId);
     const ops = await stallOps(event.id, t.stallId);
-    const near = stall ? nearestActivity(event, stall.zoneId) : null;
+    const near = stall ? nearestActivity(event, stall, await stallPins(event)) : null;
     const eta = t.status === 'waiting' && pass.etaSeconds !== null ? pass.etaSeconds + ops.delaySeconds : pass.etaSeconds;
     const advice = cfg.queue.adviseReturn({
       ticket: t, now: pass.serverTime, secondsAvailable: near ? eta : null,
@@ -427,7 +455,7 @@ function buildCore(cfg: AppConfig) {
   return {
     cfg, local, base, seeded, clockOffset, eventOf, requestClock, engineFor, createSession, clearCookie, principalOf, requireRole,
     requireOrganiserOf, tokenFrom, headerRole, scoped, syncStaffCodes, sampleCodesFor, stallOps, stallStatuses, orgOfEvent,
-    summaryOf, indexEvent, activePasses, joinAs, cancelAs, forgetProofOf, viewOf, publicTicket, liveSnapshot, localOnly, expectedVersion,
+    summaryOf, indexEvent, stallPins, activePasses, joinAs, cancelAs, forgetProofOf, viewOf, publicTicket, liveSnapshot, localOnly, expectedVersion,
   };
 }
 
@@ -596,6 +624,7 @@ export function createApp(cfg: AppConfig) {
     },
 
     ...platformHandlers(core),
+    ...locationHandlers(core),
     ...simulation.handlers,
   };
 

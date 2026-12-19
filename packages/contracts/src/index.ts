@@ -7,3 +7,4 @@ export * from './validate.ts';
 export * from './fixtures.ts';
 export * from './setup.ts';
 export * from './platform.ts';
+export * from './location.ts';

@@ -8,15 +8,25 @@
  * Simulated tickets are labelled "Simulated visitor" everywhere. The simulation only ever
  * touches its own demo event. It is refused in aws mode.
  */
-import { FestiError, eventFromSetup, makeWinterMarketEvent, setupFromEvent } from '@festiflow/contracts';
+import { FestiError, PRESENCE_TTL_SECONDS, SIMULATION_EVENT_ID, cellOf, eventFromSetup, fromVenueMetres, makeWinterMarketEvent, polygonCentre, setupFromEvent } from '@festiflow/contracts';
 import type { DemoAccount, DemoAccountKey, FestiEvent, SimulationStatus } from '@festiflow/contracts';
-import type { Core } from './app.ts';
+import type { Core, StoredPin } from './app.ts';
 import { demoSession, ensureDemoRecords } from './platform.ts';
 import type { RouteHandler } from './router.ts';
 
 export const SIM_ORG_ID = 'demo-org';
-export const SIM_EVENT_ID = 'winter-market-live';
+export const SIM_EVENT_ID = SIMULATION_EVENT_ID;
 const DEMO_PASSWORD = 'winter-demo-2026';
+/** A made-up venue location for the demo market (any point works; nothing is looked up). */
+export const SIM_GEO = { originLat: 12.9716, originLng: 77.5946, rotationDeg: 0 } as const;
+/**
+ * Where the simulated vendors "pinned" their stalls on the day. Hot cocoa and the bakery set up
+ * on each other's side of the market, so the organiser's live map visibly follows the pins.
+ * Santa photos is left unpinned so the demo vendor can pin it.
+ */
+const SIM_PINS: Record<string, string> = { cocoa: 'z-bakery', bakery: 'z-cocoa', postcards: 'z-postcards' };
+/** Simulated people walking around (not in a queue), for the crowd heat map. */
+const STROLLERS = 9;
 
 const ACCOUNTS: ReadonlyArray<DemoAccount & { userId: string; stallId: string | null }> = [
   { key: 'organiser', role: 'organiser', name: 'Olivia (organiser)', email: 'organiser@demo.festiflow', password: DEMO_PASSWORD, label: 'Organiser dashboard', userId: 'demo-organiser', stallId: null },
@@ -35,6 +45,7 @@ export function demoEvent(nowMs: number): FestiEvent {
   setup.startsAt = new Date(nowMs - 3600_000).toISOString();
   setup.endsAt = new Date(nowMs + 8 * 3600_000).toISOString();
   setup.trainedWorkers = 5;
+  setup.geo = { ...SIM_GEO };
   setup.zones.push({ id: 'z-bakery', name: 'Bakery queue', kind: 'queue', sheltered: false, polygon: [[26, 0], [36, 0], [36, 10], [26, 10]] });
   for (const st of setup.stalls) {
     if (st.id === 'cocoa') st.lanes.forEach((l) => { l.open = true; l.serviceSeconds = 45; });
@@ -71,6 +82,44 @@ export function createSimulation(core: Core) {
         orgId: a.role === 'visitor' ? null : SIM_ORG_ID, eventId: a.stallId ? SIM_EVENT_ID : null, stallId: a.stallId, demo: true,
       })),
     });
+    const event = await core.eventOf(SIM_EVENT_ID);
+    for (const [stallId, zoneId] of Object.entries(SIM_PINS)) {
+      const zone = event.zones.find((z) => z.id === zoneId);
+      if (!zone || (await core.cfg.kv.get(`stallpin#${SIM_EVENT_ID}`, stallId))) continue;
+      const [x, y] = polygonCentre(zone.polygon);
+      const { lat, lng } = fromVenueMetres(SIM_GEO, x, y);
+      await core.cfg.kv.put(`stallpin#${SIM_EVENT_ID}`, stallId, { lat, lng, accuracyM: 6, pinnedAt: new Date(nowMs).toISOString(), pinnedBy: 'simulation' } satisfies StoredPin);
+    }
+  }
+
+  /** Simulated phones share a coarse cell, like real ones: near their stall, at the warm place, or strolling. */
+  async function simulatePresence(event: FestiEvent, nowMs: number): Promise<void> {
+    const pins = await core.stallPins(event);
+    const centre = (id: string): [number, number] | null => {
+      const pin = pins[id];
+      if (pin) return [pin.x, pin.y];
+      const zone = event.zones.find((z) => z.id === event.stalls.find((s) => s.id === id)?.zoneId);
+      return zone ? polygonCentre(zone.polygon) : null;
+    };
+    const jitter = (p: [number, number], r: number) => cellOf(p[0] + (rand() * 2 - 1) * r, p[1] + (rand() * 2 - 1) * r);
+    const at = new Date(nowMs).toISOString();
+    const put = (key: string, cell: string | null) => (cell ? core.cfg.kv.put(`presence#${SIM_EVENT_ID}`, key, { cell, at, simulated: true }, PRESENCE_TTL_SECONDS) : Promise.resolve());
+    const warm = centre('postcards');
+    for (const t of await Promise.all(event.stalls.filter((s) => s.kind === 'queue').map((s) => core.cfg.queueStore.listStallTickets(event.id, s.id)))) {
+      for (const ticket of t.filter((x) => x.status === 'waiting' || x.status === 'called')) {
+        const bot = state.bots.get(ticket.id);
+        if (!bot) continue;
+        // About a third of waiting visitors go to the warm place; the rest stay near the stall.
+        const here = ticket.status === 'waiting' && warm && (ticket.sequence % 3 === 0) ? warm : centre(ticket.stallId);
+        if (here) await put(bot.key, jitter(here, 4));
+      }
+    }
+    const entrance = event.zones.find((z) => z.kind === 'entrance');
+    const stage = event.zones.find((z) => z.kind === 'stage');
+    for (let i = 0; i < STROLLERS; i++) {
+      const zone = i % 3 === 0 ? entrance : stage;
+      if (zone) await put(`sim_stroller_${i}`, jitter(polygonCentre(zone.polygon), 6));
+    }
   }
 
   async function status(): Promise<SimulationStatus> {
@@ -146,6 +195,7 @@ export function createSimulation(core: Core) {
           }
         }
       }
+      await simulatePresence(event, nowMs);
     } finally {
       ticking = false;
     }
