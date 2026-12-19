@@ -69,7 +69,7 @@ export async function configFromEnv(env: Env = process.env): Promise<AppConfig> 
     kv = createMemoryKv();
   }
   const venueGeo = parseAnchor(env.FESTIFLOW_VENUE_ANCHOR);
-  return { mode, queue, simulation, moduleKinds: kinds, queueStore, kv, secureCookies: mode === 'aws', ...(proofSecret ? { proofSecret } : {}), ...(venueGeo ? { venueGeo } : {}) };
+  return { mode, queue, simulation, moduleKinds: kinds, queueStore, kv, secureCookies: mode === 'aws', enableSimulation: env.FESTIFLOW_ENABLE_SIMULATION === '1', ...(proofSecret ? { proofSecret } : {}), ...(venueGeo ? { venueGeo } : {}) };
 }
 
 export function parseAnchor(v: string | undefined): VenueGeoAnchor | undefined {

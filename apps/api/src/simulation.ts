@@ -61,16 +61,32 @@ export function demoEvent(nowMs: number): FestiEvent {
 
 interface BotTicket { key: string; proof: string; noShow: boolean; arriveAtMs: number | null; cancelAtMs: number | null }
 
+/**
+ * Persisted in the app store (KV `sim/state`, bots under `simbot/{ticketId}`), so the simulation
+ * works the same on one local process and on stateless Lambda invocations.
+ */
+interface SimState {
+  running: boolean; startedAt: string | null; autoServe: boolean;
+  stats: { joined: number; served: number; noShows: number; cancelled: number };
+  laneBusyUntil: Record<string, number>; seq: number; lastTickAt: number;
+}
+const freshState = (): SimState => ({ running: false, startedAt: null, autoServe: true, stats: { joined: 0, served: 0, noShows: 0, cancelled: 0 }, laneBusyUntil: {}, seq: 0, lastTickAt: 0 });
+
+/** On AWS (no timer) the simulation advances when pages poll, at most this often. */
+const REQUEST_TICK_MS = 2500;
+
 export function createSimulation(core: Core) {
   const rand = core.cfg.random ?? Math.random;
-  const tickMs = core.cfg.simulationTickMs ?? 1500;
-  const state = {
-    running: false, startedAt: null as string | null, autoServe: true,
-    stats: { joined: 0, served: 0, noShows: 0, cancelled: 0 },
-    bots: new Map<string, BotTicket>(), laneBusyUntil: new Map<string, number>(), seq: 0,
-  };
+  const allowed = core.local || core.cfg.enableSimulation === true;
+  // Lambda freezes between requests, so a timer only runs on a long-lived local process.
+  const tickMs = core.local ? (core.cfg.simulationTickMs ?? 1500) : 0;
+  const kv = core.cfg.kv;
   let timer: ReturnType<typeof setInterval> | null = null;
-  let ticking = false;
+  const loadState = async () => (await kv.get<SimState>('sim', 'state')) ?? freshState();
+  const saveState = (st: SimState) => kv.put('sim', 'state', st);
+  const requireAllowed = () => {
+    if (!allowed) throw new FestiError('FORBIDDEN', 'The simulation is turned off on this server.');
+  };
 
   async function ensureDemo(): Promise<void> {
     const nowMs = (await core.requestClock()).now().getTime();
@@ -93,7 +109,7 @@ export function createSimulation(core: Core) {
   }
 
   /** Simulated phones share a coarse cell, like real ones: near their stall, at the warm place, or strolling. */
-  async function simulatePresence(event: FestiEvent, nowMs: number): Promise<void> {
+  async function simulatePresence(event: FestiEvent, nowMs: number, bots: Map<string, BotTicket>): Promise<void> {
     const pins = await core.stallPins(event);
     const centre = (id: string): [number, number] | null => {
       const pin = pins[id];
@@ -107,7 +123,7 @@ export function createSimulation(core: Core) {
     const warm = centre('postcards');
     for (const t of await Promise.all(event.stalls.filter((s) => s.kind === 'queue').map((s) => core.cfg.queueStore.listStallTickets(event.id, s.id)))) {
       for (const ticket of t.filter((x) => x.status === 'waiting' || x.status === 'called')) {
-        const bot = state.bots.get(ticket.id);
+        const bot = bots.get(ticket.id);
         if (!bot) continue;
         // About a third of waiting visitors go to the warm place; the rest stay near the stall.
         const here = ticket.status === 'waiting' && warm && (ticket.sequence % 3 === 0) ? warm : centre(ticket.stallId);
@@ -124,22 +140,32 @@ export function createSimulation(core: Core) {
 
   async function status(): Promise<SimulationStatus> {
     let waitingNow = 0;
-    if (core.local) {
+    const state = allowed ? await loadState() : freshState();
+    if (allowed) {
       const e = await core.cfg.kv.get<FestiEvent>('event', SIM_EVENT_ID);
       if (e) for (const s of await core.stallStatuses(e, (await core.requestClock()).now().toISOString())) waitingNow += s.waiting;
     }
     return {
-      available: core.local, running: state.running, eventId: core.local ? SIM_EVENT_ID : null, startedAt: state.startedAt,
+      available: allowed, running: state.running, eventId: allowed ? SIM_EVENT_ID : null, startedAt: state.startedAt,
       autoServe: state.autoServe, stats: { ...state.stats, waitingNow },
-      accounts: core.local ? ACCOUNTS.map(({ userId: _u, stallId: _s, ...a }) => a) : [],
+      accounts: allowed ? ACCOUNTS.map(({ userId: _u, stallId: _s, ...a }) => a) : [],
     };
   }
 
   /** One step of the simulation. Safe to call by hand (tests) or from the timer. */
   async function tick(): Promise<void> {
-    if (!state.running || ticking) return;
-    ticking = true;
+    if (!allowed) return;
+    // One step at a time across processes: a short lock in the shared store.
+    if (!(await kv.putIfAbsent('sim', 'lock', { at: Date.now() }, 20))) return;
     try {
+      const state = await loadState();
+      if (!state.running) return;
+      const botRows = await kv.list<BotTicket>('simbot');
+      const bots = new Map(botRows.map((r) => [r.sk, r.value]));
+      const dirty = new Set<string>();
+      const dropped = new Set<string>();
+      const setBot = (id: string, b: BotTicket) => { bots.set(id, b); dirty.add(id); dropped.delete(id); };
+      const dropBot = (id: string) => { bots.delete(id); dropped.add(id); dirty.delete(id); };
       const { event, engine, clock } = await core.engineFor(SIM_EVENT_ID);
       const nowMs = clock.now().getTime();
       const statuses = await core.stallStatuses(event, new Date(nowMs).toISOString());
@@ -150,17 +176,17 @@ export function createSimulation(core: Core) {
           const key = `sim_${++state.seq}`;
           try {
             const res = await core.joinAs({ key, name: null, simulated: true }, event.id, stall.id, `sim-join-${key}`);
-            state.bots.set(res.pass.ticket.id, { key, proof: res.proof, noShow: rand() < 0.06, arriveAtMs: null, cancelAtMs: rand() < 0.05 ? nowMs + 10_000 + rand() * 60_000 : null });
+            setBot(res.pass.ticket.id, { key, proof: res.proof, noShow: rand() < 0.06, arriveAtMs: null, cancelAtMs: rand() < 0.05 ? nowMs + 10_000 + rand() * 60_000 : null });
             state.stats.joined++;
           } catch { /* stall closed in the meantime */ }
         }
         const tickets = await core.cfg.queueStore.listStallTickets(event.id, stall.id);
         // A few simulated visitors give up.
         for (const t of tickets.filter((x) => x.status === 'waiting')) {
-          const bot = state.bots.get(t.id);
+          const bot = bots.get(t.id);
           if (bot?.cancelAtMs && nowMs >= bot.cancelAtMs) {
             try { await core.cancelAs(bot.key, t.id, `sim-cancel-${t.id}`, {}); state.stats.cancelled++; } catch { /* already moved on */ }
-            state.bots.delete(t.id);
+            dropBot(t.id);
           }
         }
         if (!state.autoServe) continue;
@@ -168,15 +194,15 @@ export function createSimulation(core: Core) {
         for (const lane of event.lanes.filter((l) => l.stallId === stall.id && l.open && stall.laneIds.includes(l.id))) {
           const called = tickets.find((t) => t.status === 'called' && t.laneId === lane.id);
           if (called) {
-            const bot = state.bots.get(called.id);
+            const bot = bots.get(called.id);
             if (bot && !bot.noShow && bot.arriveAtMs !== null && nowMs >= bot.arriveAtMs) {
               try {
                 await engine.redeem({ requestId: `sim-redeem-${called.id}`, ticketId: called.id, stallId: stall.id, proof: bot.proof });
                 await core.forgetProofOf(called.id);
                 state.stats.served++;
               } catch { /* resolved elsewhere */ }
-              state.bots.delete(called.id);
-              state.laneBusyUntil.set(lane.id, nowMs + lane.serviceSeconds * 1000 * (0.7 + rand() * 0.6));
+              dropBot(called.id);
+              state.laneBusyUntil[lane.id] = nowMs + lane.serviceSeconds * 1000 * (0.7 + rand() * 0.6);
             } else if (called.expiresAt && nowMs >= Date.parse(called.expiresAt)) {
               // Nobody came (a simulated no-show, or a real visitor who missed the call).
               try {
@@ -184,21 +210,34 @@ export function createSimulation(core: Core) {
                 await core.forgetProofOf(called.id);
                 state.stats.noShows++;
               } catch { /* resolved elsewhere */ }
-              state.bots.delete(called.id);
+              dropBot(called.id);
             }
-          } else if (nowMs >= (state.laneBusyUntil.get(lane.id) ?? 0) && tickets.some((t) => t.status === 'waiting')) {
+          } else if (nowMs >= (state.laneBusyUntil[lane.id] ?? 0) && tickets.some((t) => t.status === 'waiting')) {
             try {
               const t = await engine.callNext({ requestId: `sim-call-${lane.id}-${++state.seq}`, eventId: event.id, stallId: stall.id, laneId: lane.id });
-              const bot = t && state.bots.get(t.id);
-              if (bot) bot.arriveAtMs = nowMs + (4 + rand() * 12) * 1000;
+              const bot = t && bots.get(t.id);
+              if (t && bot) setBot(t.id, { ...bot, arriveAtMs: nowMs + (4 + rand() * 12) * 1000 });
             } catch { /* a person at the desk called first */ }
           }
         }
       }
-      await simulatePresence(event, nowMs);
+      await simulatePresence(event, nowMs, bots);
+      for (const id of dirty) await kv.put('simbot', id, bots.get(id)!, 6 * 3600);
+      for (const id of dropped) await kv.delete('simbot', id);
+      // Another request may have stopped the simulation meanwhile: keep its running flag.
+      const latest = await loadState();
+      await saveState({ ...state, running: latest.running, autoServe: latest.autoServe, lastTickAt: nowMs });
     } finally {
-      ticking = false;
+      await kv.delete('sim', 'lock');
     }
+  }
+
+  /** Without a timer (AWS), advance the simulation when someone is looking, at most every few seconds. */
+  async function tickOnRequest(): Promise<void> {
+    if (!allowed || tickMs > 0) return;
+    const st = await kv.get<SimState>('sim', 'state');
+    const nowMs = (await core.requestClock()).now().getTime();
+    if (st?.running && nowMs - st.lastTickAt >= REQUEST_TICK_MS) await tick().catch((e) => console.error(JSON.stringify({ level: 'error', message: `simulation tick: ${String(e)}` })));
   }
 
   function startTimer() {
@@ -212,22 +251,25 @@ export function createSimulation(core: Core) {
   }
 
   const handlers: Record<string, RouteHandler> = {
-    simulation: async () => ({ body: await status() }),
+    simulation: async () => {
+      await tickOnRequest();
+      return { body: await status() };
+    },
 
     simulationControl: async (ctx) => {
-      core.localOnly();
+      requireAllowed();
       const b = (ctx.body ?? {}) as { action?: unknown; autoServe?: unknown };
-      if (typeof b.autoServe === 'boolean') state.autoServe = b.autoServe;
+      const state = await loadState();
+      if (typeof b.autoServe === 'boolean') { state.autoServe = b.autoServe; await saveState(state); }
       if (b.action === 'start') {
         await ensureDemo();
         if (!state.running) {
-          state.running = true;
-          state.startedAt = (await core.requestClock()).now().toISOString();
+          await saveState({ ...state, running: true, startedAt: (await core.requestClock()).now().toISOString() });
           startTimer();
           await tick();
         }
       } else if (b.action === 'stop') {
-        state.running = false;
+        await saveState({ ...state, running: false });
         stopTimer();
       } else if (b.action !== undefined) {
         throw new FestiError('BAD_REQUEST', 'action must be start or stop');
@@ -236,7 +278,7 @@ export function createSimulation(core: Core) {
     },
 
     demoSignIn: async (ctx) => {
-      core.localOnly();
+      requireAllowed();
       const key = (ctx.body as { account?: unknown } | null)?.account as DemoAccountKey | undefined;
       const a = ACCOUNTS.find((x) => x.key === key);
       if (!a) throw new FestiError('BAD_REQUEST', 'Unknown demo account');
@@ -245,5 +287,5 @@ export function createSimulation(core: Core) {
     },
   };
 
-  return { handlers, tick, status, stop: () => { state.running = false; stopTimer(); } };
+  return { handlers, tick, tickOnRequest, status, stop: () => { stopTimer(); } };
 }

@@ -1,10 +1,32 @@
 # infra
 
-**Owner: lead.** MVP1 adds the AWS SAM template (`template.yaml`), DynamoDB Local configuration and the local invoke events.
+**Owner: lead.** The AWS SAM template (`template.yaml`), DynamoDB Local configuration and the local invoke events.
 
-AWS proof is local: `sam build && sam local invoke CompareFunction --event events/compare.json` with Docker running. Nothing here deploys paid resources. Hosted deployment needs a separate, explicit spend approval.
+## Deploy to AWS
 
-Status: **not started** (foundation only).
+The stack holds Lambda (API), an HTTP API, two DynamoDB tables, a generated Secrets Manager proof secret, a private S3 bucket and a CloudFront distribution serving the web app plus `/api/*`.
+
+```sh
+npm ci && npm run build            # bundles apps/api/dist and apps/web/dist
+cd infra
+sam deploy --template-file template.yaml --stack-name festiflow --region ap-southeast-2 \
+  --profile <your-profile> --resolve-s3 --capabilities CAPABILITY_IAM \
+  --parameter-overrides Mode=aws EnableSimulation=1
+```
+
+Then upload the web app to the `WebBucketName` output and refresh `index.html`:
+
+```sh
+aws s3 sync ../apps/web/dist s3://<WebBucketName> --delete --exclude index.html --cache-control "public,max-age=31536000,immutable"
+aws s3 cp ../apps/web/dist/index.html s3://<WebBucketName>/index.html --cache-control no-cache
+aws cloudfront create-invalidation --distribution-id <DistributionId> --paths /index.html /
+```
+
+Open the `WebUrl` output. Leave `ProofSecret` empty on AWS: the stack generates it and nobody has to see it. Set `EnableSimulation=0` to hide the Simulation button. Set up an AWS Budgets alert before deploying. To remove everything, empty the bucket and run `sam delete --stack-name festiflow`.
+
+## Local AWS execution
+
+`sam build && sam local invoke CompareFunction --event events/compare.json` with Docker running, or `npm run aws:local` from the repo root. No account is needed.
 
 ## API function locally (DynamoDB Local)
 

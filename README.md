@@ -6,10 +6,10 @@ A visitor scans the QR at the cocoa stall, gets a numbered pass and goes somewhe
 
 A virtual ticket doesn't add service capacity. FestiFlow moves the wait somewhere warmer. It is not a crowd-safety assessment.
 
-> **Status:** v2 platform, local only.
+> **Status:** v2 platform, deployed on AWS (Lambda + API Gateway + DynamoDB, web on S3 + CloudFront) and runnable locally.
 > - **Web:** organiser, vendor and visitor accounts, each with its own app; organisations, events, invite codes and up to 3 passes per visitor. A **Simulation** button runs a demo market with ready-made accounts. Everything runs against a session-bound API with the real queue engine (memory or DynamoDB).
 > - **Guest app:** the Expo Android app (single pass, no sign-in) is tested at the component and protocol level, but **not yet on an Android device** (no Android SDK on the build machine).
-> - **AWS:** execution is the Lambda handler in the official AWS Lambda runtime via SAM, run locally. Nothing is deployed. See [docs/known-limitations.md](docs/known-limitations.md).
+> - **AWS:** one SAM stack in ap-southeast-2: the API runs on Lambda behind an HTTP API, data lives in DynamoDB, and CloudFront serves the web app and `/api/*` from one HTTPS origin. The Simulation button works there too. A $10 monthly AWS budget watches spend. Deploy steps are in [infra/README.md](infra/README.md); limits are in [docs/known-limitations.md](docs/known-limitations.md).
 
 ## Repository layout
 
@@ -75,6 +75,10 @@ npm run test:e2e:dynamo   # fresh tables + a per-run proof secret, then the Play
 ```
 
 To run the API on DynamoDB yourself, set `FESTIFLOW_DYNAMODB_ENDPOINT`, both table names and a server-only `FESTIFLOW_PROOF_SECRET` (see `.env.example`). The API refuses to start on DynamoDB without that secret.
+
+### Deploying to AWS
+
+See [infra/README.md](infra/README.md). In short: `npm run build`, `sam deploy` with `Mode=aws`, then sync `apps/web/dist` to the stack's bucket.
 
 ### Local AWS execution (Docker + AWS SAM CLI, no AWS account or charges)
 

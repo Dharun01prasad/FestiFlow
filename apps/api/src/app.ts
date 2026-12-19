@@ -94,6 +94,8 @@ export interface AppConfig {
   secureCookies?: boolean;
   /** Simulation tick in ms (default 1500). 0 disables the timer; tests call tick() by hand. */
   simulationTickMs?: number;
+  /** Allow the demo simulation outside local mode (aws demo deployments). It then advances on requests, not a timer. */
+  enableSimulation?: boolean;
   /** Randomness for the simulation (tests inject a seeded source). */
   random?: () => number;
 }
@@ -627,6 +629,12 @@ export function createApp(cfg: AppConfig) {
     ...locationHandlers(core),
     ...simulation.handlers,
   };
+
+  // Without a timer (Lambda), pages that poll move the simulation along.
+  for (const name of ['desk', 'orgOverview', 'liveMap', 'myPasses', 'eventStatus', 'orgVisitors'] as const) {
+    const h = handlers[name];
+    if (h) handlers[name] = async (ctx) => { await simulation.tickOnRequest(); return h(ctx); };
+  }
 
   const router = createRouter({ clock: core.base, clockFor: requestClock, mode: cfg.mode, handlers });
   return Object.assign(router, { simulation });
