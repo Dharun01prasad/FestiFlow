@@ -6,7 +6,7 @@ import { QrCode } from '../components/QrCode';
 import { ZoneCard } from '../components/ZoneCard';
 import { clientFor, describe, serverNow, unwrap } from '../lib/api';
 import { countdown, groupProof, redemptionPayload, viewPass } from '../lib/passView';
-import { clearProof, getProof } from '../lib/storage';
+import { clearActiveTicket, clearProof, getActiveTicket, getProof, setActiveTicket } from '../lib/storage';
 import { usePassPoll } from '../lib/usePassPoll';
 import { colors, space } from '../lib/theme';
 
@@ -19,30 +19,46 @@ export function PassScreen({ baseUrl, event, onJoinAgain, onForget }: { baseUrl:
   const view = pass ? viewPass(pass, event, poll.stale) : null;
 
   useEffect(() => { const t = setInterval(() => setNow(serverNow()), 1000); return () => clearInterval(t); }, []);
+  // Load the proof for the ticket on screen; a slow load for a previous ticket never lands on the next one.
+  const currentId = useRef<string | null>(null);
   useEffect(() => {
-    if (!pass) return;
-    void getProof(pass.ticket.id).then(setProof);
+    const id = pass?.ticket.id ?? null;
+    currentId.current = id;
+    setProof(null);
+    if (!id) return;
+    void getProof(id).then((p) => { if (currentId.current === id) setProof(p); });
   }, [pass?.ticket.id]);
   // One-time redemption: once the server says the ticket is resolved, the proof is deleted from the device.
   useEffect(() => {
     if (pass && view?.terminal) { void clearProof(pass.ticket.id); setProof(null); }
   }, [pass?.ticket.id, view?.terminal]);
-  // The server stops returning a pass once it is redeemed, expired or cancelled. When the
-  // ticket we were showing disappears (after a successful poll), delete its proof and say so.
-  const shown = useRef<{ id: string; number: string } | null>(null);
+  // Reconcile with the persisted active ticket after every successful poll. The server returns no
+  // pass once a ticket is redeemed, expired or cancelled, including while the app was closed, so a
+  // confirmed absence or a different ticket deletes the old proof. Failed polls change nothing.
   const [ended, setEnded] = useState<string | null>(null);
   useEffect(() => {
     if (poll.lastOkAt === null) return;
-    const prev = shown.current;
-    if (prev && pass?.ticket.id !== prev.id) {
-      void clearProof(prev.id);
-      setProof(null);
-      setEnded(prev.number);
-      AccessibilityInfo.announceForAccessibility(`Ticket ${prev.number} is no longer active.`);
-    }
-    shown.current = pass ? { id: pass.ticket.id, number: pass.ticket.number } : null;
-    if (pass) setEnded(null);
-  }, [pass?.ticket.id, poll.lastOkAt]);
+    let live = true;
+    void (async () => {
+      const prev = await getActiveTicket();
+      if (!live) return;
+      if (prev && prev.baseUrl === baseUrl && pass?.ticket.id !== prev.ticketId) {
+        await clearProof(prev.ticketId);
+        await clearActiveTicket();
+        if (!pass) {
+          setEnded(prev.number);
+          AccessibilityInfo.announceForAccessibility(`Ticket ${prev.number} is no longer active.`);
+        }
+      }
+      if (pass) {
+        setEnded(null);
+        if (prev?.ticketId !== pass.ticket.id) {
+          await setActiveTicket({ baseUrl, eventId: pass.ticket.eventId, ticketId: pass.ticket.id, number: pass.ticket.number });
+        }
+      }
+    })();
+    return () => { live = false; };
+  }, [pass?.ticket.id, poll.lastOkAt, baseUrl]);
   useEffect(() => {
     if (!view?.announce || announced.current === view.announce) return;
     announced.current = view.announce;

@@ -27,7 +27,15 @@ export function useZoneSharing(baseUrl: string, event: FestiEvent | null) {
   const [status, setStatus] = useState<ZoneStatus>({ kind: 'off' });
   const last = useRef<{ zoneId: string; at: number } | null>(null);
 
-  useEffect(() => { void getZoneOptIn().then(setOptIn); }, []);
+  // Consent belongs to this endpoint + event only; a different market starts with sharing off.
+  const eventId = event?.id ?? null;
+  useEffect(() => {
+    setOptIn(false);
+    if (!eventId) return;
+    let live = true;
+    void getZoneOptIn(baseUrl, eventId).then((on) => { if (live) setOptIn(on); });
+    return () => { live = false; };
+  }, [baseUrl, eventId]);
 
   useEffect(() => {
     if (!event) return;
@@ -61,11 +69,12 @@ export function useZoneSharing(baseUrl: string, event: FestiEvent | null) {
   }, [baseUrl, event, optIn, fg]);
 
   async function enable() {
-    await setZoneOptIn(true);
+    if (!event) return;
+    await setZoneOptIn(baseUrl, event.id, true);
     setOptIn(true);
   }
   async function disable() {
-    await setZoneOptIn(false);
+    if (event) await setZoneOptIn(baseUrl, event.id, false);
     setOptIn(false);
     last.current = null;
     setStatus({ kind: 'off' });

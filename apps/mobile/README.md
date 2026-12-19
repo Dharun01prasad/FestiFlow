@@ -14,8 +14,11 @@ It is isolated from the root npm workspaces. It has its own `package-lock.json` 
 | Server-bound guest session as a Bearer token in SecureStore. The active pass is recovered from `/me/pass` after a restart | `src/lib/api.ts`, `src/lib/storage.ts`, `src/App.tsx` |
 | Pass polling every 5 s in the foreground only. Two failures mark it stale and hide walking advice | `src/lib/usePassPoll.ts` |
 | Called countdown, accessible announcements (`announceForAccessibility` plus live regions) and vibration on call | `src/screens/PassScreen.tsx`, `src/lib/passView.ts` |
-| One-time redemption QR (`FF1:<ticket>:<proof>`) and grouped code. The proof lives only in SecureStore and is deleted once the ticket is redeemed, expired or cancelled | `src/components/QrCode.tsx` |
-| Opt-in coarse zone sharing: foreground only, paused in background, opt-out withdraws server data. The phone maps a reading to a zone (`locateZone`) and sends only `{zoneId, observedAt}`. Coordinates never leave the device | `src/lib/useZoneSharing.ts`, `src/components/ZoneCard.tsx` |
+| Lost-response join recovery: the join request ID is saved before the request, scoped to endpoint, event, session and stall. After a timeout, a rescan or an app restart replays the same ID and gets the original ticket and proof back. It is cleared once the proof is saved or the server rejects the join outright. A replayed receipt for a ticket that is no longer active is discarded | `src/lib/join.ts` |
+| One-time redemption QR (`FF1:<ticket>:<proof>`) and grouped code. The proof lives only in SecureStore. The active ticket is remembered across restarts, so its proof is deleted on the first successful poll that shows it redeemed, expired, cancelled or replaced, even if that happened while the app was closed. Failed polls never delete it | `src/components/QrCode.tsx`, `src/screens/PassScreen.tsx` |
+| Opt-in coarse zone sharing, consented per endpoint and event (a new market starts off): foreground only, paused in background, opt-out withdraws server data. The phone maps a reading to a zone (`locateZone`) and sends only `{zoneId, observedAt}`. Coordinates never leave the device | `src/lib/useZoneSharing.ts`, `src/components/ZoneCard.tsx` |
+
+**Forget this market** stops sharing and withdraws zone data while the session is still valid, then deletes that market's consent, any pending join, the active proof, the session token and the saved connection (`src/lib/forget.ts`).
 
 Zone sharing needs the venue anchor. Start the API with `FESTIFLOW_VENUE_ANCHOR="lat,lng[,rotationDeg]"`; without it the card says sharing is unavailable and nothing else changes.
 

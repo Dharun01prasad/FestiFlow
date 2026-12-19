@@ -36,6 +36,10 @@ test('rehearsal: 1,000-visitor replay, scrubbing, paired comparison that reverse
   await expect(panel).toContainText('Keep');
   await panel.getByTestId('approve').click();
   await expect(panel.getByRole('status')).toContainText('in this browser only');
+  // An approval belongs to one demand scenario and never carries over to another.
+  await page.getByLabel('Decide for demand').selectOption({ index: 0 });
+  await expect(panel.getByRole('status')).toHaveCount(0);
+  await expect(page.getByText('people remaining (waiting or being served)').first()).toBeAttached();
 });
 
 test('reduced motion: replay starts paused', async ({ browser }) => {
