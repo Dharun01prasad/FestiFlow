@@ -121,3 +121,41 @@ test('the Simulation button runs a demo market with ready-made accounts', async 
   await page.getByTestId('sim-stop').click();
   await expect(page.getByTestId('sim-start')).toBeVisible();
 });
+
+test('after a visitor signs out, Sign in as organiser or vendor lands in that app, not on /passes', async ({ page }) => {
+  const run2 = `${run}r`;
+  // An organiser account to sign in with (created through the API, as a second person would).
+  const org = await page.request.post('/api/auth/signup', { headers: { 'x-festiflow-role': 'organiser' }, data: { role: 'organiser', name: 'Reg Org', email: `regorg-${run2}@e2e.test`, password: PASSWORD, organisation: `Reg Org ${run2}` } });
+  expect(org.ok()).toBe(true);
+  await page.context().clearCookies();
+
+  // 1. Sign up / in as a visitor.
+  await page.goto('/signup?as=visitor');
+  await page.getByTestId('auth-name').fill('Vee Visitor');
+  await page.getByTestId('auth-email').fill(`visitor-${run2}@e2e.test`);
+  await page.getByTestId('auth-password').fill(PASSWORD);
+  await page.getByTestId('auth-submit').click();
+  await expect(page).toHaveURL(/\/passes/);
+
+  // 2. Sign out (confirm), staying on /passes.
+  page.once('dialog', (d) => void d.accept());
+  await page.getByTestId('visitor-signout').click();
+  await expect(page.getByTestId('visitor-signin')).toBeVisible();
+  await expect(page).toHaveURL(/\/passes/);
+
+  // 3. Header Sign in, switch to Organiser, sign in: lands on the organiser dashboard.
+  await page.getByTestId('visitor-signin').click();
+  await page.getByTestId('role-organiser').click();
+  await page.getByTestId('auth-email').fill(`regorg-${run2}@e2e.test`);
+  await page.getByTestId('auth-password').fill(PASSWORD);
+  await page.getByTestId('auth-submit').click();
+  await expect(page).toHaveURL(/\/organiser(\/|$|\?)/);
+  await expect(page.getByTestId('org-signout')).toBeVisible();
+
+  // 4. Same path for vendor: without an account it shows the vendor sign-in, not the visitor app.
+  await page.goto('/passes');
+  await page.getByTestId('visitor-signin').click();
+  await page.getByTestId('role-vendor').click();
+  await expect(page).toHaveURL(/as=vendor/);
+  await expect(page).not.toHaveURL(/next=/);
+});

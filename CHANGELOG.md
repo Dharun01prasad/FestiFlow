@@ -2,6 +2,8 @@
 
 ## Unreleased (v2 platform)
 
+- **Fix:** after a visitor signed out, signing in as an organiser or vendor from the header went back to the visitor's `/passes`. The page you return to after sign-in is now used only if it belongs to the role you signed in as. Otherwise you land on that role's home.
+
 FestiFlow as a platform: accounts, one app per role, and a Simulation button.
 
 - **Accounts and organisations.** Sign up and sign in as an organiser, vendor or visitor (`/signup`, `/signin`). An organiser creates an organisation or joins one with its `ORG-…` code. A vendor signs up with their stall's `VEN-…` invite code. Passwords use scrypt. Sign-in locks for 15 minutes after 5 failures. Each role has its own session cookie, so one browser can be several roles in different tabs.

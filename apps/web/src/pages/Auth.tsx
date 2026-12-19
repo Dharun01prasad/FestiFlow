@@ -10,6 +10,7 @@ import { data, getHealth } from '../lib/api.ts';
 import { clientFor } from '../lib/auth.ts';
 import type { Area } from '../lib/auth.ts';
 import { describeError } from '../lib/errors.ts';
+import { afterAuth } from '../lib/redirect.ts';
 import { linkTo, navigate } from '../lib/router.ts';
 import { Icon, Notice } from '../components/ui/index.tsx';
 
@@ -33,7 +34,11 @@ export function Auth({ mode, role, next }: { mode: 'signin' | 'signup'; role: Ac
   useEffect(() => { setError(null); }, [mode, role]);
 
   const set = (k: keyof typeof form) => (e: { target: { value: string } }) => setForm((f) => ({ ...f, [k]: e.target.value }));
-  const go = (m: 'signin' | 'signup', r: AccountRole) => navigate(`/${m}?as=${r}${next ? `&next=${encodeURIComponent(next)}` : ''}`, true);
+  const go = (m: 'signin' | 'signup', r: AccountRole) => {
+    // Keep `next` only while it still belongs to the chosen role's app.
+    const keep = next && afterAuth(r, next) === next ? next : null;
+    navigate(`/${m}?as=${r}${keep ? `&next=${encodeURIComponent(keep)}` : ''}`, true);
+  };
 
   async function submit(e: FormEvent) {
     e.preventDefault();
@@ -55,7 +60,7 @@ export function Auth({ mode, role, next }: { mode: 'signin' | 'signup'; role: Ac
         setBusy(true);
         await data(client.signIn({ role, email: form.email, password: form.password }));
       }
-      navigate(next && next.startsWith('/') && !next.startsWith('//') ? next : info.home, true);
+      navigate(afterAuth(role, next), true);
     } catch (err) {
       setError(describeError(err));
     } finally {
