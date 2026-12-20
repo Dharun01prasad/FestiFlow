@@ -79,7 +79,7 @@ export function LiveMapPage({ search }: { search: URLSearchParams }) {
                 ? <LiveMap2D live={lm} placing={placing} onPlace={(x, y) => { const id = placing!; setPlacing(null); void act(() => data(orgApi.setPin(eventId, id, { x, y })), `${placingName} placed on the map.`); }} />
                 : <LiveMap3D live={lm} />}
               <p className="fine legend">
-                <span className="lg lg-heat" /> Busy square (number = people) · <span className="lg lg-pin" /> Pinned stall · <span className="lg lg-unpinned" /> Not pinned yet (shown where it was drawn) · dashed outline = where it was drawn.
+                <span className="lm-swatch lm-swatch-heat" /> Busy square (number = people) · <span className="lm-swatch lm-swatch-pin" /> Pinned stall · <span className="lm-swatch lm-swatch-unpinned" /> Not pinned yet (shown where it was drawn) · dashed outline = where it was drawn.
                 {' '}Phones send only which {lm.map.cellMetres} m square they're in; squares with fewer than {lm.minCount} people are hidden{lm.hiddenCells ? ` (${lm.hiddenCells} hidden now)` : ''}. Counts cover only visitors who opted in, so treat them as a guide, not a headcount.
               </p>
             </section>

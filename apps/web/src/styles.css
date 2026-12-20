@@ -545,10 +545,10 @@ label.check.light { color: #fff; margin: 0; }
 .lm-badge { fill: #0f172a; }
 .lm-badge-text { font-size: 1.5px; font-weight: 700; fill: #fff; }
 .legend { margin-top: 0.6rem; }
-.lg { display: inline-block; width: 0.8em; height: 0.8em; border-radius: 3px; vertical-align: -0.1em; margin-right: 0.2em; }
-.lg-heat { background: rgba(239, 68, 68, 0.45); }
-.lg-pin { background: #4f46e5; border-radius: 50%; }
-.lg-unpinned { border: 1.5px dashed #94a3b8; border-radius: 50%; }
+.lm-swatch { display: inline-block; width: 0.8em; height: 0.8em; border-radius: 3px; vertical-align: -0.1em; margin-right: 0.2em; }
+.lm-swatch-heat { background: rgba(239, 68, 68, 0.45); }
+.lm-swatch-pin { background: #4f46e5; border-radius: 50%; }
+.lm-swatch-unpinned { border: 1.5px dashed #94a3b8; border-radius: 50%; }
 .live-3d { position: relative; width: 100%; }
 .live-3d canvas { display: block; width: 100%; border-radius: var(--radius-sm); background: linear-gradient(#eef2ff, #f8fafc 60%); }
 .live-3d-tools { position: absolute; top: 0.6rem; right: 0.6rem; display: flex; gap: 0.35rem; }
