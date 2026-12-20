@@ -1,6 +1,7 @@
 // Live venue map on the simulation's market: a vendor pins their stall, a visitor shares
 // location from a real (emulated) browser geolocation, and the organiser sees pins and crowd heat.
-// Checks the privacy rule end to end: the visitor's phone sends only { cell, observedAt }.
+// Checks the privacy rule end to end: the visitor's phone sends only { shareId, cell, observedAt },
+// where shareId is a random code, not the account.
 import { expect, test, type Page } from '@playwright/test';
 import { fromVenueMetres } from '@festiflow/contracts';
 
@@ -58,9 +59,12 @@ test('vendor pins once, visitor gets walking times from their own location, orga
   // Only a coarse cell ever leaves the phone.
   await expect.poll(() => presenceBodies.length).toBeGreaterThan(0);
   for (const b of presenceBodies) {
-    expect(Object.keys(JSON.parse(b)).sort()).toEqual(['cell', 'observedAt']);
+    const body = JSON.parse(b);
+    expect(Object.keys(body).sort()).toEqual(['cell', 'observedAt', 'shareId']);
+    expect(body.shareId).toMatch(/^p_[A-Za-z0-9_-]{22,64}$/);
     expect(b).not.toContain(String(here.lat).slice(0, 6));
   }
+  expect(new Set(presenceBodies.map((b) => JSON.parse(b).shareId)).size).toBe(1);
 
   // 3. Organiser: live map shows the vendor's pin, crowd heat, and a 3D view.
   await org.getByTestId('open-organiser').click();

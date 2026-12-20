@@ -14,13 +14,14 @@ import {
 import type { AreaForm, SetupForm, StallForm } from '../lib/eventSetup.ts';
 import { VenueEditor } from './VenueEditor.tsx';
 
+/** The layout is just the entrance and the stalls (a warm place to wait is a kind of stall). */
 const AREA_KINDS: Array<{ id: ZoneKind; label: string }> = [
-  { id: 'queue', label: 'Queue area' },
-  { id: 'activity', label: 'Warm place to wait' },
-  { id: 'stage', label: 'Stage' },
+  { id: 'queue', label: 'Stall' },
+  { id: 'activity', label: 'Warm place (stall)' },
   { id: 'entrance', label: 'Entrance' },
-  { id: 'path', label: 'Walkway' },
 ];
+/** Older events may still hold these; they show so they can be changed or deleted, but can't be picked. */
+const OLD_KINDS: Partial<Record<ZoneKind, string>> = { path: 'Walkway (no longer used)', stage: 'Stage (no longer used)' };
 
 function timezones(): string[] {
   const f = (Intl as unknown as { supportedValuesOf?: (k: string) => string[] }).supportedValuesOf;
@@ -56,7 +57,7 @@ export function EventSetupForm({ initial, existing, onSaved, onCancel }: {
 
   function setArea(a: AreaForm) { update((f) => ({ ...f, areas: f.areas.map((x) => (x.id === a.id ? a : x)) })); }
   function addArea() {
-    const a: AreaForm = clampArea({ id: newId(), name: `Area ${form.areas.length + 1}`, kind: 'queue', sheltered: false, x: 25, y: 15, w: 10, h: 8 });
+    const a: AreaForm = clampArea({ id: newId(), name: `Stall ${form.areas.filter((x) => x.kind !== 'entrance').length + 1}`, kind: 'queue', sheltered: false, x: 25, y: 15, w: 10, h: 8 });
     update((f) => ({ ...f, areas: [...f.areas, a] }));
     setSelected(a.id);
   }
@@ -136,6 +137,7 @@ export function EventSetupForm({ initial, existing, onSaved, onCancel }: {
             <h3 id="h-layout">Venue layout</h3>
             <button type="button" onClick={addArea}>+ Add area</button>
           </div>
+          <p className="fine">Draw the entrance and one box for each stall. On the day, vendors pin their real spot and the live map follows the pins.</p>
           <VenueEditor areas={form.areas} stalls={form.stalls} selected={selected} onSelect={setSelected} onChange={setArea} />
           {overlaps.length > 0 && (
             <p className="warn" role="status">Overlapping areas: {overlaps.map(([a, b]) => `${a.name} and ${b.name}`).join('; ')}. A phone standing in an overlap can't be placed in one area.</p>
@@ -148,6 +150,7 @@ export function EventSetupForm({ initial, existing, onSaved, onCancel }: {
                 <label>Type
                   <select value={area.kind} onChange={(e) => setArea({ ...area, kind: e.target.value as ZoneKind, sheltered: e.target.value === 'activity' ? true : area.sheltered })}>
                     {AREA_KINDS.map((k) => <option key={k.id} value={k.id}>{k.label}</option>)}
+                    {OLD_KINDS[area.kind] && <option value={area.kind} disabled>{OLD_KINDS[area.kind]}</option>}
                   </select>
                 </label>
               </div>

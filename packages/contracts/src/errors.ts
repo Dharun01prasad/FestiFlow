@@ -11,6 +11,7 @@ export type ErrorCode =
   | 'EXPIRED'
   | 'VERSION_CONFLICT'
   | 'DEADLINE_EXCEEDED'
+  | 'RATE_LIMITED'
   | 'NOT_IMPLEMENTED'
   | 'INTERNAL';
 
@@ -27,6 +28,7 @@ export const ERROR_HTTP_STATUS: Readonly<Record<ErrorCode, number>> = {
   EXPIRED: 410,
   VERSION_CONFLICT: 409,
   DEADLINE_EXCEEDED: 504,
+  RATE_LIMITED: 429,
   NOT_IMPLEMENTED: 501,
   INTERNAL: 500,
 };

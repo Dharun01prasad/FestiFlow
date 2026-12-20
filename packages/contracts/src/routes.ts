@@ -97,7 +97,7 @@ export const ROUTES = {
 } as const;
 
 /** Revision of contract v1. 2.0 adds accounts; SessionPrincipal.eventId may be null. Worker ports are unchanged. */
-export const CONTRACT_REVISION = '2.1' as const;
+export const CONTRACT_REVISION = '2.2' as const;
 
 export type RouteName = keyof typeof ROUTES;
 

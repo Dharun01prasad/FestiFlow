@@ -3,6 +3,7 @@
  * they are projected to venue metres here, walking times are worked out here, and only a
  * coarse cell id is sent (see packages/contracts/src/location.ts).
  */
+import { newShareId } from './shareId.ts';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import {
   NEARBY_METRES, PIN_MAX_ACCURACY_METRES, PRESENCE_MAX_ACCURACY_METRES, SIMULATION_EVENT_ID,
@@ -16,6 +17,8 @@ export interface Fix { x: number; y: number; accuracy: number; at: number; demo:
 export type LocPhase = 'off' | 'unsupported' | 'starting' | 'confirm' | 'sharing' | 'denied' | 'declined' | 'error';
 
 const SEND_EVERY_MS = 20_000;
+const MIN_GAP_MS = 6_000;
+
 const choiceKey = (eventId: string) => `ff_location_${eventId}`;
 
 export function savedChoice(eventId: string | null): 'yes' | 'no' | null {
@@ -58,6 +61,8 @@ export function useVisitorLocation(map: VenueMap | null) {
   const watch = useRef<number | null>(null);
   const demoTimer = useRef<ReturnType<typeof setInterval> | null>(null);
   const sent = useRef<{ cell: string | null; at: number }>({ cell: null, at: 0 });
+  // A fresh random code each time sharing starts: the server files the cell under it, not the account.
+  const shareId = useRef<string>(newShareId());
   const mapRef = useRef(map);
   mapRef.current = map;
 
@@ -69,13 +74,15 @@ export function useVisitorLocation(map: VenueMap | null) {
   }, []);
 
   const forget = useCallback(() => {
-    if (eventId && sent.current.cell) void visitorApi.clearPresence(eventId).catch(() => {});
+    if (eventId && sent.current.cell) void visitorApi.clearPresence(eventId, { shareId: shareId.current }).catch(() => {});
     sent.current = { cell: null, at: 0 };
   }, [eventId]);
 
   const begin = useCallback((demo = false) => {
     if (!geo || !eventId) return;
     stopWatching();
+    forget(); // withdraw any earlier code before starting a new one
+    shareId.current = newShareId();
     if (demo) {
       // Demo position for the simulation's market: start at the warm place and wander between stalls.
       const m = mapRef.current!;
@@ -104,7 +111,7 @@ export function useVisitorLocation(map: VenueMap | null) {
       (e) => { stopWatching(); setPhase(e.code === e.PERMISSION_DENIED ? 'denied' : 'error'); },
       { enableHighAccuracy: true, maximumAge: 10_000, timeout: 30_000 },
     );
-  }, [eventId, geo, stopWatching]);
+  }, [eventId, geo, stopWatching, forget]);
 
   // First fix: ask whether they are inside, unless they already said yes for this event.
   useEffect(() => {
@@ -142,8 +149,9 @@ export function useVisitorLocation(map: VenueMap | null) {
     const now = Date.now();
     if (!cell) { forget(); return; }
     if (cell === sent.current.cell && now - sent.current.at < SEND_EVERY_MS) return;
+    if (now - sent.current.at < MIN_GAP_MS) return; // at most ~10 updates a minute while walking
     sent.current = { cell, at: now };
-    void visitorApi.presence(eventId, { cell, observedAt: new Date().toISOString() }).catch(() => { sent.current = { cell: null, at: 0 }; });
+    void visitorApi.presence(eventId, { shareId: shareId.current, cell, observedAt: new Date().toISOString() }).catch(() => { sent.current = { cell: null, at: 0 }; });
   }, [phase, fix, inside, eventId, forget]);
 
   return { phase, fix, inside, begin, answer, stop, demo: isDemoEvent(eventId) };

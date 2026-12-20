@@ -22,10 +22,10 @@ test('a named blank event is valid; an unnamed one says what is missing', () => 
   assert.equal(problem(named), null);
   const s = parseEventSetup(toSetup(named));
   assert.deepEqual(s.stalls.map((x) => x.id), ['food-stall', 'warm-tent']);
-  assert.deepEqual(s.zones.map((z) => z.id), ['z-entrance', 'z-walkway', 'z-food-queue', 'z-warm-tent']);
+  assert.deepEqual(s.zones.map((z) => z.id), ['z-entrance', 'z-food-queue', 'z-warm-tent']);
   assert.equal(s.stalls[0]!.zoneId, 'z-food-queue');
   assert.deepEqual(s.stalls[0]!.lanes.map((l) => [l.id, l.open]), [['food-stall-1', true], ['food-stall-2', false]]);
-  assert.equal(s.walkingTimes.length, 4 * 3);
+  assert.equal(s.walkingTimes.length, 3 * 2);
 });
 
 test('automatic walking time: centre distance x 1.3 at 0.8 m/s, rounded up to 5 s, at least 10 s', () => {
@@ -58,6 +58,16 @@ test('copying a layout makes new ids and keeps overrides attached to the copied 
 test('guest routes pair queue areas with warm activity areas both ways; overlaps are reported', () => {
   const f = { ...blankForm(NOW, 'UTC'), name: 'x' };
   assert.equal(guestRoutes(f).length, 2);
-  const moved = { ...f, areas: f.areas.map((a, i) => (i === 3 ? { ...a, y: 5 } : a)) };
+  const moved = { ...f, areas: f.areas.map((a, i) => (i === 2 ? { ...a, y: 5 } : a)) };
   assert.deepEqual(overlappingAreas(moved).map(([a, b]) => [a.name, b.name]), [['Food queue', 'Warm tent']]);
+});
+
+test('layouts are only the entrance and stalls: no walkway or stage in a new event or the template', () => {
+  const kinds = (f: { areas: Array<{ kind: string }> }) => [...new Set(f.areas.map((a) => a.kind))].sort();
+  assert.deepEqual(kinds(blankForm(NOW)), ['activity', 'entrance', 'queue']);
+  const tpl = copyAsNew(makeWinterMarketEvent('template'), 'Mine');
+  assert.deepEqual(kinds(tpl), ['activity', 'entrance', 'queue']);
+  // Every stall still has its area, and the copy is a valid setup.
+  for (const s of tpl.stalls) assert.ok(tpl.areas.some((a) => a.id === s.zoneId));
+  assert.doesNotThrow(() => parseEventSetup(toSetup(tpl)));
 });

@@ -3,7 +3,7 @@
  * organiser's live map. A visitor's coordinates never reach this server: presence accepts exactly
  * `{ cell, observedAt }` and refuses anything else. See packages/contracts/src/location.ts.
  */
-import {
+import { PRESENCE_MAX_PER_MINUTE, SHARE_ID_PATTERN,
   CELL_METRES, FestiError, MIN_HEAT_COUNT, PIN_MAX_ACCURACY_METRES, PRESENCE_TTL_SECONDS, VENUE_BOUNDS,
   fromVenueMetres, insideVenue, parseCell, polygonCentre, toVenueMetres,
 } from '@festiflow/contracts';
@@ -86,20 +86,30 @@ export function locationHandlers(core: Core): Record<string, RouteHandler> {
       const event = await core.eventOf(ctx.params.eventId!);
       if (!event.geo) throw new FestiError('FORBIDDEN', 'This event has no venue location.');
       const b = (ctx.body ?? {}) as Record<string, unknown>;
-      const extra = Object.keys(b).filter((k) => k !== 'cell' && k !== 'observedAt');
-      if (extra.length) throw new FestiError('BAD_REQUEST', 'Only { cell, observedAt } is accepted. Coordinates are never sent.', { fields: extra });
+      const extra = Object.keys(b).filter((k) => k !== 'shareId' && k !== 'cell' && k !== 'observedAt');
+      if (extra.length) throw new FestiError('BAD_REQUEST', 'Only { shareId, cell, observedAt } is accepted. Coordinates are never sent.', { fields: extra });
+      if (typeof b.shareId !== 'string' || !SHARE_ID_PATTERN.test(b.shareId)) throw new FestiError('BAD_REQUEST', 'shareId must be a random code like "p_" followed by 22+ characters.');
       const cell = parseCell(b.cell);
       if (!cell) throw new FestiError('BAD_REQUEST', 'cell must be a venue cell id like "c2-1".');
       const at = typeof b.observedAt === 'string' ? Date.parse(b.observedAt) : NaN;
       const nowMs = Date.parse(await now());
       if (!Number.isFinite(at) || nowMs - at > PRESENCE_TTL_SECONDS * 1000 || at - nowMs > 30_000) throw new FestiError('BAD_REQUEST', 'observedAt must be a recent time.');
-      await cfg.kv.put(`presence#${event.id}`, visitorKeyOf(p), { cell: b.cell as string, at: new Date(at).toISOString() } satisfies StoredPresence, PRESENCE_TTL_SECONDS);
+      // Rate limit per account. This counter holds a number only: no cell, no share code.
+      const rateKey = `presrate#${event.id}`, who = visitorKeyOf(p);
+      const rate = await cfg.kv.get<{ n: number; since: number }>(rateKey, who);
+      const fresh = !rate || nowMs - rate.since >= 60_000;
+      if (!fresh && rate.n >= PRESENCE_MAX_PER_MINUTE) throw new FestiError('RATE_LIMITED', 'Too many location updates. Try again in a minute.');
+      await cfg.kv.put(rateKey, who, fresh ? { n: 1, since: nowMs } : { n: rate.n + 1, since: rate.since }, 60);
+      // Filed under the phone's random share code, never the account.
+      await cfg.kv.put(`presence#${event.id}`, b.shareId, { cell: b.cell as string, at: new Date(at).toISOString() } satisfies StoredPresence, PRESENCE_TTL_SECONDS);
       return { body: { ok: true, expiresInSeconds: PRESENCE_TTL_SECONDS } };
     },
 
     clearPresence: async (ctx) => {
-      const p = await core.requireRole(ctx, 'guest');
-      await cfg.kv.delete(`presence#${ctx.params.eventId!}`, visitorKeyOf(p));
+      await core.requireRole(ctx, 'guest');
+      const b = (ctx.body ?? {}) as Record<string, unknown>;
+      if (typeof b.shareId !== 'string' || !SHARE_ID_PATTERN.test(b.shareId)) throw new FestiError('BAD_REQUEST', 'Send the shareId to withdraw.');
+      await cfg.kv.delete(`presence#${ctx.params.eventId!}`, b.shareId);
       return { body: { ok: true } };
     },
 

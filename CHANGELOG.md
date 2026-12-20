@@ -1,5 +1,12 @@
 # Changelog
 
+## v2.0.1
+
+- **Layouts are just the entrance and the stalls.** Event setup no longer offers walkways or stages, new events and the winter market template start without them, and the live map (2D and 3D) and the simulation's market show only the entrance and stalls. Older events keep working; any walkway or stage they had is hidden on the live map.
+- **Location is anonymous in the database too (contract 2.2).** The visitor's phone makes up a random share code each time location is turned on and sends `{ shareId, cell, observedAt }`. The server files the 10 m square under that code, not the account, so nothing stored says who is where, even for the 90 seconds a square is kept. Each account may send at most 12 updates a minute (`RATE_LIMITED`, 429), so nobody can fake a crowd.
+- The simulation's strollers walk in small groups (entrance, in front of the busiest stalls), so the crowd heat map shows busy squares.
+- **Fix:** the landing page's "Scan a stall's QR" and "Browse stalls" buttons and the Simulation start button were squashed by a live-map legend style (#19).
+
 ## Unreleased (v2 platform)
 
 - **Deployed on AWS.** `infra/template.yaml` now deploys the whole app: Lambda behind an HTTP API, DynamoDB, a generated Secrets Manager proof secret, and the web app on private S3 behind CloudFront, which also forwards `/api/*` so the browser sees one HTTPS origin. Steps are in `infra/README.md`.
