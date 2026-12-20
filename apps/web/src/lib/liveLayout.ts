@@ -1,6 +1,7 @@
 /**
  * The venue as it is on the day: each area that holds pinned stalls is moved so its centre sits
- * on its stalls' pins. Areas without pins (walkways, stage, unpinned stalls) stay where they were drawn.
+ * on its stalls' pins. Unpinned stalls stay where they were drawn. Only the entrance and stall areas
+ * are shown: walkways and stages from older events are left out.
  */
 import { polygonCentre } from '@festiflow/contracts';
 import type { VenueMap, Zone } from '@festiflow/contracts';
@@ -8,8 +9,10 @@ import type { VenueMap, Zone } from '@festiflow/contracts';
 export interface LiveZone { zone: Zone; polygon: Array<[number, number]>; moved: boolean }
 export interface LiveStall { stallId: string; name: string; kind: 'queue' | 'activity'; prefix: string; at: [number, number]; planned: [number, number]; pinned: boolean; movedMetres: number | null }
 
+const SHOWN = new Set(['entrance', 'queue', 'activity']);
+
 export function liveLayout(map: VenueMap): { zones: LiveZone[]; stalls: LiveStall[] } {
-  const zones = map.zones.map((zone) => {
+  const zones = map.zones.filter((z) => SHOWN.has(z.kind)).map((zone) => {
     const pins = map.stalls.filter((s) => s.zoneId === zone.id && s.pin).map((s) => [s.pin!.x, s.pin!.y] as const);
     if (!pins.length) return { zone, polygon: zone.polygon, moved: false };
     const c = polygonCentre(zone.polygon);

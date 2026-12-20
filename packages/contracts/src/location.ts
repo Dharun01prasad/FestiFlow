@@ -146,5 +146,14 @@ export interface LiveMap {
 export interface PinBody { lat: number; lng: number; accuracyM: number }
 /** Organiser: place a stall (usually a warm place) on the map, in venue metres. */
 export interface OrgPinBody { x: number; y: number }
-/** Visitor phone: the coarse cell it is in now. */
-export interface PresenceBody { cell: string; observedAt: IsoUtc }
+/**
+ * Visitor phone: the coarse cell it is in now. `shareId` is a random code the phone makes up each
+ * time location is turned on. The server files the cell under that code, never under the account,
+ * so the store never says who is where.
+ */
+export interface PresenceBody { shareId: string; cell: string; observedAt: IsoUtc }
+export interface ClearPresenceBody { shareId: string }
+/** "p_" + 22 to 64 URL-safe characters (at least 128 random bits). */
+export const SHARE_ID_PATTERN = /^p_[A-Za-z0-9_-]{22,64}$/;
+/** Location updates one account may send per minute (a normal phone sends at most 10). */
+export const PRESENCE_MAX_PER_MINUTE = 12;

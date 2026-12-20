@@ -29,7 +29,7 @@ One email can hold one account per role. After 5 wrong passwords, sign-in for th
   - **Head back now:** it's nearly your turn.
 - **When you're called** the pass turns green, shows a countdown and a **one-time QR and code**. Show it at the counter before the countdown ends, or the pass becomes a no-show. The phone vibrates and, if you allowed notifications, shows one.
 - **Leave queue** gives your place to the next person.
-- **Walking times from where you are (optional):** on My passes, press **Turn on location**. You're asked once whether you're at the event. While you're inside, your pass shows how far you are from the stall and tells you when to head back. Your phone does this itself. FestiFlow only receives which 10 m square you're in, for the organiser's crowd map, never your coordinates. **Turn off** stops it immediately. Location needs an https page.
+- **Walking times from where you are (optional):** on My passes, press **Turn on location**. You're asked once whether you're at the event. While you're inside, your pass shows how far you are from the stall and tells you when to head back. Your phone does this itself. FestiFlow only receives which 10 m square you're in, for the organiser's crowd map, filed under a random code rather than your account, and never your coordinates. **Turn off** stops it immediately. Location needs an https page.
 - A paused stall keeps your place. A stall past its closing time, or whose wait would run past closing ("last orders"), stops taking new passes.
 
 ## Vendor desk

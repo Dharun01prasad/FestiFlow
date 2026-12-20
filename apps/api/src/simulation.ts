@@ -46,6 +46,11 @@ export function demoEvent(nowMs: number): FestiEvent {
   setup.endsAt = new Date(nowMs + 8 * 3600_000).toISOString();
   setup.trainedWorkers = 5;
   setup.geo = { ...SIM_GEO };
+  // Organisers lay out only an entrance and stalls, so the demo market does too (no walkway or stage).
+  const keep = (k: string) => k === 'entrance' || k === 'queue' || k === 'activity';
+  const dropped = new Set(setup.zones.filter((z) => !keep(z.kind)).map((z) => z.id));
+  setup.zones = setup.zones.filter((z) => keep(z.kind));
+  setup.walkingTimes = setup.walkingTimes.filter((w) => !dropped.has(w.fromZoneId) && !dropped.has(w.toZoneId));
   setup.zones.push({ id: 'z-bakery', name: 'Bakery queue', kind: 'queue', sheltered: false, polygon: [[26, 0], [36, 0], [36, 10], [26, 10]] });
   for (const st of setup.stalls) {
     if (st.id === 'cocoa') st.lanes.forEach((l) => { l.open = true; l.serviceSeconds = 45; });
@@ -130,11 +135,15 @@ export function createSimulation(core: Core) {
         if (here) await put(bot.key, jitter(here, 4));
       }
     }
+    // Strollers walk in small groups: one at the entrance, one browsing in front of each of the two
+    // busiest stalls (about 8 m out from the counter), so the heat map has something to show.
     const entrance = event.zones.find((z) => z.kind === 'entrance');
-    const stage = event.zones.find((z) => z.kind === 'stage');
+    const front = (id: string): [number, number] | null => { const c = centre(id); return c ? [c[0], Math.min(35, c[1] + 8)] : null; };
+    const spots = [entrance ? polygonCentre(entrance.polygon) : null, front('cocoa'), front('photos')];
     for (let i = 0; i < STROLLERS; i++) {
-      const zone = i % 3 === 0 ? entrance : stage;
-      if (zone) await put(`sim_stroller_${i}`, jitter(polygonCentre(zone.polygon), 6));
+      const spot = spots[i % spots.length];
+      // Snap to the middle of its 10 m square so a group isn't split across a square boundary.
+      if (spot) await put(`sim_stroller_${i}`, jitter([Math.floor(spot[0] / 10) * 10 + 5, Math.floor(spot[1] / 10) * 10 + 5], 2.5));
     }
   }
 

@@ -224,8 +224,14 @@ export function fromEvent(e: FestiEvent): SetupForm {
 }
 
 /** A copy of an event's layout as a new, unsaved event (every id regenerated on save). */
+/** A new event's layout is only the entrance and stall areas; walkways and stages are not copied. */
+const LAYOUT_KINDS = new Set<ZoneKind>(['entrance', 'queue', 'activity']);
+
 export function copyAsNew(e: FestiEvent, name: string): SetupForm {
-  const f = fromEvent(e);
+  const all = fromEvent(e);
+  const kept = all.areas.filter((a) => LAYOUT_KINDS.has(a.kind) || all.stalls.some((s) => s.zoneId === a.id));
+  const keptIds = new Set(kept.map((a) => a.id));
+  const f = { ...all, areas: kept, walkOverrides: Object.fromEntries(Object.entries(all.walkOverrides).filter(([k]) => k.split('->').every((id) => keptIds.has(id)))) };
   const zoneIds = new Map(f.areas.map((a) => [a.id, newId()]));
   const z = (id: string) => zoneIds.get(id) ?? id;
   const walkOverrides: Record<string, number> = {};
@@ -250,11 +256,11 @@ export function browserTimezone(): string {
   }
 }
 
-/** A small starting layout: entrance, walkway, one queue stall and one warm place to wait. */
+/** A small starting layout: the entrance, one queue stall and one warm place to wait. */
 export function blankForm(now: Date = new Date(), timezone: string = browserTimezone()): SetupForm {
   const start = new Date(now.getTime() + 24 * 3600_000);
   start.setUTCMinutes(0, 0, 0);
-  const entrance = newId(), path = newId(), food = newId(), warm = newId();
+  const entrance = newId(), food = newId(), warm = newId();
   return {
     name: '',
     timezone,
@@ -265,7 +271,6 @@ export function blankForm(now: Date = new Date(), timezone: string = browserTime
     trainedWorkers: 4,
     areas: [
       { id: entrance, name: 'Entrance', kind: 'entrance', sheltered: false, x: 0, y: 15, w: 5, h: 10 },
-      { id: path, name: 'Walkway', kind: 'path', sheltered: false, x: 5, y: 15, w: 55, h: 10 },
       { id: food, name: 'Food queue', kind: 'queue', sheltered: false, x: 10, y: 2, w: 14, h: 10 },
       { id: warm, name: 'Warm tent', kind: 'activity', sheltered: true, x: 10, y: 28, w: 14, h: 10 },
     ],

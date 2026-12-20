@@ -13,9 +13,10 @@ function make(mode: 'local-dev' | 'aws' = 'local-dev') {
   const clock = createManualClock('2026-12-19T18:00:00.000Z');
   let seed = 42;
   const random = () => { seed = (seed * 1103515245 + 12345) % 2 ** 31; return seed / 2 ** 31; };
+  const kv = createMemoryKv(() => clock.now().getTime());
   const app = createApp({
     mode, queue: queueModule, simulation: simulationModule, moduleKinds: { queue: 'real', simulation: 'real' },
-    queueStore: queueModule.createMemoryQueueStore(), kv: createMemoryKv(() => clock.now().getTime()), baseClock: clock,
+    queueStore: queueModule.createMemoryQueueStore(), kv, baseClock: clock,
     simulationTickMs: 0, random,
   });
   let n = 0;
@@ -33,7 +34,7 @@ function make(mode: 'local-dev' | 'aws' = 'local-dev') {
     });
     return { status: res.status, headers: res.headers, json: JSON.parse(res.body) };
   }
-  return { app, call, clock };
+  return { app, call, clock, kv };
 }
 type H = ReturnType<typeof make>;
 
@@ -279,10 +280,12 @@ test('without a venue location nothing can be pinned and presence is refused', a
   assert.equal((await h.call('GET', '/api/desk', { token: vendor.token })).json.venueLocated, false);
   assert.equal((await h.call('PUT', '/api/desk/pin', { token: vendor.token, body: { ...at(10, 10), accuracyM: 5 } })).status, 403);
   const g = (await h.call('POST', '/api/sessions/guest', { body: {} })).json.token as string;
-  assert.equal((await h.call('PUT', `/api/events/${eventId}/presence`, { token: g, body: { cell: 'c1-1', observedAt: '2026-12-19T18:00:00.000Z' } })).status, 403);
+  assert.equal((await h.call('PUT', `/api/events/${eventId}/presence`, { token: g, body: { shareId: sid(9), cell: 'c1-1', observedAt: '2026-12-19T18:00:00.000Z' } })).status, 403);
 });
 
-test('presence takes only a coarse cell; organisers see counts for cells with at least 3 people; cells expire', async () => {
+const sid = (n: number) => `p_${String(n).padStart(2, '0')}abcdefghijklmnopqrstuvwxyz`;
+
+test('presence takes only a share code and a coarse cell; filed under the code, never the account; k=3; cells expire', async () => {
   const h = make();
   const { org, eventId } = await world(h, GEO);
   const now = () => h.clock.now().toISOString();
@@ -290,18 +293,25 @@ test('presence takes only a coarse cell; organisers see counts for cells with at
   for (let i = 0; i < 5; i++) guests.push((await h.call('POST', '/api/sessions/guest', { body: {} })).json.token as string);
   const put = (token: string, body: unknown) => h.call('PUT', `/api/events/${eventId}/presence`, { token, body });
 
-  // Coordinates are refused outright, so is a cell outside the grid.
-  const withCoords = await put(guests[0]!, { cell: 'c1-1', observedAt: now(), lat: 13, lng: 80 });
-  assert.equal(withCoords.status, 400);
-  assert.equal((await put(guests[0]!, { cell: 'c99-1', observedAt: now() })).status, 400);
-  assert.equal((await put(guests[0]!, { cell: 'c1-1', observedAt: '2026-12-19T17:00:00.000Z' })).status, 400, 'stale');
+  // Coordinates are refused outright, so is a cell outside the grid, a stale time or a missing/weak share code.
+  assert.equal((await put(guests[0]!, { shareId: sid(0), cell: 'c1-1', observedAt: now(), lat: 13, lng: 80 })).status, 400);
+  assert.equal((await put(guests[0]!, { shareId: sid(0), cell: 'c99-1', observedAt: now() })).status, 400);
+  assert.equal((await put(guests[0]!, { shareId: sid(0), cell: 'c1-1', observedAt: '2026-12-19T17:00:00.000Z' })).status, 400, 'stale');
+  assert.equal((await put(guests[0]!, { cell: 'c1-1', observedAt: now() })).status, 400, 'no share code');
+  assert.equal((await put(guests[0]!, { shareId: 'p_short', cell: 'c1-1', observedAt: now() })).status, 400, 'weak share code');
   // Only a visitor session may send presence.
-  assert.ok([401, 403].includes((await put(org.token, { cell: 'c1-1', observedAt: now() })).status));
+  assert.ok([401, 403].includes((await put(org.token, { shareId: sid(7), cell: 'c1-1', observedAt: now() })).status));
 
-  for (const g of guests.slice(0, 3)) assert.equal((await put(g, { cell: 'c1-1', observedAt: now() })).status, 200);
-  for (const g of guests.slice(3)) assert.equal((await put(g, { cell: 'c4-2', observedAt: now() })).status, 200);
-  // Sending again moves the visitor; it never adds a second entry.
-  await put(guests[0]!, { cell: 'c1-1', observedAt: now() });
+  for (let i = 0; i < 3; i++) assert.equal((await put(guests[i]!, { shareId: sid(i), cell: 'c1-1', observedAt: now() })).status, 200);
+  for (let i = 3; i < 5; i++) assert.equal((await put(guests[i]!, { shareId: sid(i), cell: 'c4-2', observedAt: now() })).status, 200);
+  // Sending again with the same code moves the visitor; it never adds a second entry.
+  await put(guests[0]!, { shareId: sid(0), cell: 'c1-1', observedAt: now() });
+
+  // The store files cells under share codes only: nothing in a presence row points at a session or account.
+  const rows = await h.kv.list<Record<string, unknown>>(`presence#${eventId}`);
+  assert.deepEqual(rows.map((r) => r.sk).sort(), [0, 1, 2, 3, 4].map(sid));
+  for (const r of rows) assert.deepEqual(Object.keys(r.value).sort(), ['at', 'cell']);
+  for (const g of guests) assert.ok(!JSON.stringify(rows).includes(g));
 
   let live = (await h.call('GET', `/api/org/events/${eventId}/live`, { token: org.token })).json;
   assert.deepEqual(live.heat, [{ cell: 'c1-1', col: 1, row: 1, count: 3 }]);
@@ -309,17 +319,35 @@ test('presence takes only a coarse cell; organisers see counts for cells with at
   assert.equal(live.sharing, 5);
   assert.equal(live.minCount, 3);
   assert.ok(!JSON.stringify(live).includes('"lat":13'), 'no visitor coordinates anywhere');
+  assert.ok(!JSON.stringify(live).includes('p_'), 'no share codes reach the organiser');
   // Visitors cannot read the live map.
   assert.ok([401, 403].includes((await h.call('GET', `/api/org/events/${eventId}/live`, { token: guests[0] })).status));
 
-  // Stopping sharing forgets the cell at once; the rest expire after 90 s.
-  await h.call('DELETE', `/api/events/${eventId}/presence`, { token: guests[0] });
+  // Stopping sharing withdraws that code's cell at once; the rest expire after 90 s.
+  assert.equal((await h.call('DELETE', `/api/events/${eventId}/presence`, { token: guests[0] })).status, 400, 'needs the code');
+  await h.call('DELETE', `/api/events/${eventId}/presence`, { token: guests[0], body: { shareId: sid(0) } });
   live = (await h.call('GET', `/api/org/events/${eventId}/live`, { token: org.token })).json;
   assert.deepEqual(live.heat, []);
   assert.equal(live.sharing, 4);
   h.clock.advanceSeconds(91);
   live = (await h.call('GET', `/api/org/events/${eventId}/live`, { token: org.token })).json;
   assert.equal(live.sharing, 0);
+});
+
+test('one account cannot flood the heat map with fresh share codes', async () => {
+  const h = make();
+  const { eventId } = await world(h, GEO);
+  const g = (await h.call('POST', '/api/sessions/guest', { body: {} })).json.token as string;
+  const put = (n: number) => h.call('PUT', `/api/events/${eventId}/presence`, { token: g, body: { shareId: sid(n), cell: 'c1-1', observedAt: h.clock.now().toISOString() } });
+  for (let i = 0; i < 12; i++) assert.equal((await put(i)).status, 200);
+  const blocked = await put(12);
+  assert.equal(blocked.status, 429);
+  assert.equal(blocked.json.error.code, 'RATE_LIMITED');
+  h.clock.advanceSeconds(61);
+  assert.equal((await put(13)).status, 200, 'allowed again after a minute');
+  // The rate counter holds a number only.
+  const rate = await h.kv.list<Record<string, unknown>>(`presrate#${eventId}`);
+  for (const r of rate) assert.deepEqual(Object.keys(r.value).sort(), ['n', 'since']);
 });
 
 test('organiser sees vendors, invite codes and visitors; removing a vendor ends their access', async () => {
@@ -375,7 +403,9 @@ test('simulation: demo accounts, simulated visitors joining and being served, la
   const pinned = Object.fromEntries(live.map.stalls.map((st: { stallId: string; pin: unknown; movedMetres: number | null }) => [st.stallId, st.pin ? st.movedMetres : null]));
   assert.equal(pinned.photos, null);
   assert.ok(pinned.cocoa > 10 && pinned.bakery > 10, 'cocoa and bakery were pinned away from where they were drawn');
-  assert.ok(live.sharing > 0 && live.heat.length > 0);
+  assert.ok(live.sharing > 0 && live.heat.length >= 3, `heat squares: ${live.heat.length}`);
+  // The demo market is laid out like an organiser's: entrance and stalls only.
+  assert.deepEqual([...new Set(live.map.zones.map((z: { kind: string }) => z.kind))].sort(), ['activity', 'entrance', 'queue']);
   assert.ok(live.heat.every((c: { count: number }) => c.count >= 3));
   const visitors = await h.call('GET', '/api/org/visitors', { token: organiser.json.token });
   assert.ok(visitors.json.visitors.every((v: { simulated: boolean; visitor: string }) => v.simulated && v.visitor === 'Simulated visitor'));

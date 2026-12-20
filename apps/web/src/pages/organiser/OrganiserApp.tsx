@@ -192,7 +192,7 @@ function NewEvent() {
         <PageHead title="New event" subtitle="Start from scratch or from a ready-made winter market layout." />
         <div className="choice-cards">
           <button className="choice-card" onClick={() => setStart('blank')} data-testid="start-blank"><Icon name="plus" size={26} /><strong>Blank event</strong><span className="muted">One stall and a warm place to wait. Add the rest.</span></button>
-          <button className="choice-card" onClick={() => setStart('sample')} data-testid="start-sample"><Icon name="sparkle" size={26} /><strong>Winter market template</strong><span className="muted">Cocoa, Santa photos, a carol stage and an indoor postcard table.</span></button>
+          <button className="choice-card" onClick={() => setStart('sample')} data-testid="start-sample"><Icon name="sparkle" size={26} /><strong>Winter market template</strong><span className="muted">An entrance, hot cocoa, Santa photos and an indoor postcard table.</span></button>
         </div>
       </div>
     );
