@@ -57,6 +57,8 @@ export const ROUTES = {
   signIn: { method: 'POST', path: '/auth/signin' },
   /** Public: events visitors can join. */
   listEvents: { method: 'GET', path: '/events' },
+  // contract 2.3: a visitor opens an event from its advertised code
+  resolveEventCode: { method: 'GET', path: '/event-codes/{code}' },
   /** Public: live per-stall waits and whether each stall is taking guests. */
   eventStatus: { method: 'GET', path: '/events/{eventId}/status' },
   /** Visitor: every active pass, with its proof (owner only). */
@@ -97,7 +99,7 @@ export const ROUTES = {
 } as const;
 
 /** Revision of contract v1. 2.0 adds accounts; SessionPrincipal.eventId may be null. Worker ports are unchanged. */
-export const CONTRACT_REVISION = '2.2' as const;
+export const CONTRACT_REVISION = '2.3' as const;
 
 export type RouteName = keyof typeof ROUTES;
 
@@ -135,6 +137,7 @@ export interface RouteResponses {
   signUp: SessionResponse & { account: NonNullable<MeBody['account']> };
   signIn: SessionResponse & { account: NonNullable<MeBody['account']> };
   listEvents: { events: EventSummary[] };
+  resolveEventCode: { event: EventSummary };
   eventStatus: EventStatus;
   myPasses: { passes: PassView[]; max: number };
   desk: DeskView;

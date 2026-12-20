@@ -17,6 +17,7 @@ How to set up your own event in FestiFlow, what the predictions are based on, an
 | **Venue location** | Turns on the live map, stall pins and walking times. See [Location](#location) below. |
 
 4. Choose **Create event**. You get:
+   - **The event QR and event code** (like `FF-7K3QX2`). Put them on posters, tickets and social posts. Visitors scan the QR, or type the code in the app's **Stalls** tab, to see this event's stalls. Visitors never see a list of all events.
    - **A join QR code for each queue stall.** Press **Print** and put one where people queue. Guests scan it with the phone camera, with no app or account.
    - **A vendor invite code (`VEN-…`) for each queue stall.** Send each vendor their own stall's code. They sign up at `/signup?as=vendor` with it and land on that stall's desk. Treat the codes like passwords.
    - **A co-organiser code (`ORG-…`).** Another organiser signs up with it to join your organisation instead of creating a new one.

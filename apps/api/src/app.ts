@@ -7,7 +7,7 @@
  * the simulation in simulation.ts. Both receive the Core built here.
  */
 import { randomBytes } from 'node:crypto';
-import {
+import { eventCodeOf,
   DEFAULT_STALL_OPS,
   DEMO_EVENT_ID,
   E2E_EVENT_ID,
@@ -314,7 +314,7 @@ function buildCore(cfg: AppConfig) {
   }
 
   function summaryOf(event: FestiEvent, orgName: string | null, demo: boolean): EventSummary {
-    return { id: event.id, name: event.name, orgName, timezone: event.timezone, startsAt: event.startsAt, endsAt: event.endsAt, queueStalls: event.stalls.filter((s) => s.kind === 'queue').length, demo };
+    return { id: event.id, name: event.name, orgName, timezone: event.timezone, startsAt: event.startsAt, endsAt: event.endsAt, queueStalls: event.stalls.filter((s) => s.kind === 'queue').length, code: eventCodeOf(event.id), demo };
   }
 
   async function indexEvent(event: FestiEvent): Promise<void> {

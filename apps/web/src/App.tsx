@@ -21,7 +21,7 @@ export function App() {
   let footer = true;
   if (path === '/' || path === '') page = <Landing />;
   else if (path === '/signin' || path === '/signup') page = <Auth mode={path === '/signin' ? 'signin' : 'signup'} role={roleFrom(search.get('as'))} next={search.get('next')} />;
-  else if (path === '/passes' || path === '/scan' || path.startsWith('/stalls') || path.startsWith('/join/')) { page = <VisitorApp path={path} search={search} />; footer = false; }
+  else if (path === '/passes' || path === '/scan' || path.startsWith('/stalls') || path.startsWith('/join/') || path.startsWith('/e/')) { page = <VisitorApp path={path} search={search} />; footer = false; }
   else if (path === '/vendor') page = <VendorApp />;
   else if (path.startsWith('/organiser')) page = <OrganiserApp path={path} search={search} />;
   else if (path === '/simulation') page = <Simulation />;

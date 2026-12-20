@@ -4,7 +4,7 @@ export const ROLE_HOME: Record<AccountRole, string> = { visitor: '/passes', vend
 
 /** True when `path` (no query) is a page of that role's own app. */
 function inRoleApp(role: AccountRole, path: string): boolean {
-  if (role === 'visitor') return path === '/passes' || path === '/scan' || path === '/stalls' || path.startsWith('/stalls/') || path.startsWith('/join/');
+  if (role === 'visitor') return path === '/passes' || path === '/scan' || path === '/stalls' || path.startsWith('/stalls/') || path.startsWith('/join/') || path.startsWith('/e/');
   const home = ROLE_HOME[role];
   return path === home || path.startsWith(`${home}/`);
 }

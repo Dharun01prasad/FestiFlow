@@ -9,6 +9,7 @@ import { linkTo } from '../../lib/router.ts';
 import { formatClock, formatDuration, formatWait, secondsUntil } from '../../lib/serverTime.ts';
 import { usePoll } from '../../lib/usePoll.ts';
 import { LocationCard } from '../../components/LocationCard.tsx';
+import { VisitorMap } from '../../components/VisitorMap.tsx';
 import { QrImage } from '../../components/QrImage.tsx';
 import { useTick } from '../../components/useTick.ts';
 import { Badge, Empty, Icon, Notice, PageHead, Spinner } from '../../components/ui/index.tsx';
@@ -97,7 +98,6 @@ export function Passes({ highlight }: { highlight: string | null }) {
       {signedIn && passes.length > 0 && (
         <WaitTools notifyState={notifyState} onNotify={async () => { unlockSound(); setNotifyState(await Notification.requestPermission()); }} />
       )}
-      {signedIn && map && passes.length > 0 && <LocationCard loc={loc} eventName={map.eventName} />}
       {poll.stale && <Notice tone="warn" role="status">Connection problems. Showing your passes from {formatClock(poll.lastOkAt)}; advice is paused until we reconnect.</Notice>}
 
       {!signedIn || (poll.lastOkAt && passes.length === 0) ? (
@@ -120,6 +120,8 @@ export function Passes({ highlight }: { highlight: string | null }) {
           )}
         </div>
       )}
+      {signedIn && map && passes.length > 0 && <LocationCard loc={loc} eventName={map.eventName} />}
+      {signedIn && map && passes.length > 0 && <VisitorMap map={map} passes={passes} fix={liveFix} />}
       {signedIn && !auth.account && passes.length > 0 && (
         <p className="fine center">These passes live on this device. <a href="/signup?as=visitor&next=/passes" onClick={linkTo('/signup?as=visitor&next=/passes')}>Create an account</a> to keep future passes on any device.</p>
       )}

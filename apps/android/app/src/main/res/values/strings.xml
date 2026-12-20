@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">FestiFlow</string>
+    <!-- Must match https://{host}/.well-known/assetlinks.json (Digital Asset Links). -->
+    <string name="asset_statements" translatable="false">[{\"relation\": [\"delegate_permission/common.handle_all_urls\"], \"target\": {\"namespace\": \"web\", \"site\": \"https://d2yvzbafl3zy4m.cloudfront.net\"}}]</string>
+</resources>

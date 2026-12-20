@@ -8,3 +8,4 @@ export * from './fixtures.ts';
 export * from './setup.ts';
 export * from './platform.ts';
 export * from './location.ts';
+export * from './eventCode.ts';

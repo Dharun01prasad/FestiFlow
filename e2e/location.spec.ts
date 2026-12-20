@@ -3,7 +3,7 @@
 // Checks the privacy rule end to end: the visitor's phone sends only { shareId, cell, observedAt },
 // where shareId is a random code, not the account.
 import { expect, test, type Page } from '@playwright/test';
-import { fromVenueMetres } from '@festiflow/contracts';
+import { eventCodeOf, fromVenueMetres } from '@festiflow/contracts';
 
 // The simulation's made-up venue anchor (apps/api/src/simulation.ts SIM_GEO).
 const SIM_GEO = { originLat: 12.9716, originLng: 77.5946, rotationDeg: 0 };
@@ -45,7 +45,22 @@ test('vendor pins once, visitor gets walking times from their own location, orga
   await visitor.goto('/simulation');
   await visitor.getByTestId('open-visitor').click();
   await expect(visitor).toHaveURL(/\/passes/);
-  await visitor.goto('/stalls/winter-market-live');
+  // Stalls tab: no list of every event, just "scan the event QR or type its code".
+  await visitor.goto('/stalls');
+  await expect(visitor.getByTestId('scan-event')).toBeVisible();
+  await expect(visitor.getByTestId('event-row')).toHaveCount(0);
+  const code = eventCodeOf('winter-market-live');
+  await visitor.getByTestId('event-code-input').fill(code.slice(3).toLowerCase());
+  await visitor.getByTestId('event-code-go').click();
+  await expect(visitor).toHaveURL(/\/stalls\/winter-market-live/);
+  // It is now one of "your events".
+  await visitor.goto('/stalls');
+  await expect(visitor.getByTestId('my-event-row')).toContainText('Winter Market');
+  // The Scan tab reads the event QR's link too (typed here: the camera isn't available in tests).
+  await visitor.goto('/scan');
+  await visitor.getByTestId('manual-link').fill(`https://festiflow.example/e/${code}`);
+  await visitor.getByRole('button', { name: /open/i }).click();
+  await expect(visitor).toHaveURL(/\/stalls\/winter-market-live/);
   await visitor.getByTestId('join-photos').click();
   await expect(visitor).toHaveURL(/\/passes/);
   await visitor.getByTestId('location-start').click();
@@ -54,6 +69,11 @@ test('vendor pins once, visitor gets walking times from their own location, orga
   await expect(visitor.getByTestId('location-on')).toContainText('Walking times from where you are');
   const card = visitor.getByTestId('pass-card').filter({ hasText: 'Santa photos' });
   await expect(card.getByTestId('advice')).toContainText('from where you are');
+  // The visitor's own map: their stall with their number, warm places, and their own dot. No other stalls.
+  const vmap = visitor.getByTestId('visitor-map');
+  await expect(vmap.getByTestId('vmap-stall-photos')).toBeVisible();
+  await expect(vmap.getByTestId('vmap-me')).toBeVisible();
+  await expect(vmap.getByTestId('vmap-stall-cocoa')).toHaveCount(0);
   await visitor.screenshot({ path: 'test-results/screens/6-visitor-location.png', fullPage: true });
 
   // Only a coarse cell ever leaves the phone.

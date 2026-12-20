@@ -22,7 +22,10 @@ One email can hold one account per role. After 5 wrong passwords, sign-in for th
 
 ## Visitor
 
-- **Get a pass:** scan the QR at the stall (camera, **Scan** tab), or open **Stalls**, pick the event and press **Get a pass**. You can hold up to **3 passes at once**, one per stall.
+- **Find your event:** scan the **event QR** from the event's posters (the **Scan** tab, or the phone camera), or open **Stalls** and type the **event code** (like `FF-7K3QX2`). You only ever see events you've opened this way, listed under **Your events**, never every event on FestiFlow.
+- **Get a pass:** scan the QR at the stall, or open the event's stalls and press **Get a pass**. You can hold up to **3 passes at once**, one per stall.
+- **Your map** (on My passes) shows the entrance, the stalls you hold passes at with your number, and warm places to wait. With location on, it also shows you and the walk to each stall. No other stalls or people are shown, and the map is drawn on your phone.
+- **Android app:** install the FestiFlow APK (see `apps/android/README.md`). It is the same app running full-screen in Chrome, with its own icon, and event and stall QR links open in it.
 - **My passes** shows each pass: your number, how many people are ahead, when you'll be called, and advice:
   - **Time to warm up:** there's time to go to the nearest warm place and come back.
   - **Stay close to the stall:** the wait is too short for the round trip.
