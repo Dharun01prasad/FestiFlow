@@ -14,11 +14,12 @@ sam deploy --template-file template.yaml --stack-name festiflow --region ap-sout
   --parameter-overrides Mode=aws EnableSimulation=1
 ```
 
-Then upload the web app to the `WebBucketName` output and refresh `index.html`:
+Then upload the web app to the `WebBucketName` output. Hashed assets are cached for a year; `index.html`, the service worker and the manifest are not cached:
 
 ```sh
-aws s3 sync ../apps/web/dist s3://<WebBucketName> --delete --exclude index.html --cache-control "public,max-age=31536000,immutable"
+aws s3 sync ../apps/web/dist s3://<WebBucketName> --delete --exclude index.html --exclude sw.js --exclude manifest.webmanifest --cache-control "public,max-age=31536000,immutable"
 aws s3 cp ../apps/web/dist/index.html s3://<WebBucketName>/index.html --cache-control no-cache
+for f in sw.js manifest.webmanifest; do aws s3 cp ../apps/web/dist/$f s3://<WebBucketName>/$f --cache-control no-cache; done
 aws cloudfront create-invalidation --distribution-id <DistributionId> --paths /index.html /
 ```
 

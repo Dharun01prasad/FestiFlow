@@ -288,6 +288,13 @@ table.data th[scope='row'] { font-weight: 600; }
 .reminder { position: sticky; top: 68px; z-index: 15; display: flex; align-items: center; gap: 0.6rem; background: var(--called); color: #fff; padding: 0.8rem 1rem; border-radius: 14px; font-weight: 650; box-shadow: 0 10px 25px rgba(194, 65, 12, 0.35); }
 .reminder span { flex: 1; }
 .reminder button { background: #fff; color: var(--called); border: 0; min-height: 36px; }
+.wait-tools { display: grid; gap: 0.55rem; background: var(--warm-soft); border: 1px solid #fbd3b5; border-radius: 14px; padding: 0.8rem 0.9rem; }
+.wait-tools-title { margin: 0; display: flex; gap: 0.45rem; align-items: center; font-size: 0.9rem; font-weight: 600; color: var(--warm); }
+.wait-tools-row { display: flex; gap: 0.45rem; flex-wrap: wrap; }
+.wait-tools .chip { background: var(--surface); min-height: 38px; }
+.wait-tools .chip.on { background: var(--ok-soft); }
+.wait-tools .chip.static { cursor: default; }
+.wait-tools .fine { margin: 0; }
 .notify-btn { justify-self: start; background: var(--warm-soft); color: var(--warm); border-color: #fbd3b5; min-height: 38px; font-size: 0.88rem; }
 
 .pass-list { display: grid; gap: 1rem; }
