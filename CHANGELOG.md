@@ -5,7 +5,7 @@
 - **Event QR and event code (contract 2.3).** Every event has a public code like `FF-7K3QX2` and a QR (`/e/{code}`) on the organiser's *QR & invites* page, ready for posters. The Simulation page shows the demo market's.
 - **Visitors no longer see every event.** The Stalls tab asks to **Scan event QR** or **enter the event code**, then remembers only *Your events* (and events you hold passes at). The **Scan** tab reads event QRs as well as stall QRs.
 - **Your map** on My passes: the entrance, your stalls with your ticket numbers, warm places, and, with location on, you and the walk to each stall. Nothing else is shown, and nothing is sent.
-- **Android app (APK).** `apps/android` is a Trusted Web Activity: the live app full-screen in Chrome, with its own icon, splash, and notifications, and event and stall QR links opening in the app. `/.well-known/assetlinks.json` verifies it.
+- **Android app (APK).** `apps/android` is a Trusted Web Activity: the live app full-screen in Chrome, with its own icon and notifications, and event and stall QR links opening in the app. It asks for Android's notification permission when the visitor turns alerts on. `/.well-known/assetlinks.json` verifies it.
 
 ## v2.0.2
 
