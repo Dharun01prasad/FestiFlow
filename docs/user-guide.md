@@ -73,3 +73,11 @@ The **Simulation** button (header, or `/simulation`) works in local and demo mod
 The demo market has a venue location. Hot cocoa and the bakery are pinned on each other's side of the market, so the live map visibly follows the pins. Santa photos is left for you to pin from its vendor desk (**Demo: pin at the drawn spot**), and the visitor app offers **Use a demo position**, since nobody is standing at the demo venue. Simulated visitors then join the queues. Simulated staff call and check them in, and a few don't show up or leave. Everything runs through the real queue engine, so every screen behaves as it would at a real market. Turn off **Simulated staff serve the queues** to serve every guest yourself from a vendor desk.
 
 Simulated visitors are labelled "Simulated visitor" everywhere and only use the simulation's own event. Real visitors who join it (for example the demo visitor) are never checked in by simulated staff: check them in from the vendor desk. **Stop simulation** stops new arrivals and serving. The accounts and event stay until the server restarts (in-memory store).
+
+
+
+## Tested on real phones
+
+| Tester | Phone | How | Result |
+|---|---|---|---|
+| Tholkappian | Redmi Note 13 5g, Android 15 | Live site in Chrome | Visitor, vendor desk and organiser workflows work as described in this guide. |
