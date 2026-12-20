@@ -2,6 +2,9 @@
 
 A **Trusted Web Activity (TWA)**: the FestiFlow web app running full-screen in the phone's Chrome, with its own icon. Because it's real Chrome, everything the web app does works the same way: QR scanning with the camera, location, notifications, keep screen on and the service worker. There is no native code. It uses [android-browser-helper](https://github.com/GoogleChrome/android-browser-helper).
 
+
+Tested on: Vivo Y400 5G, Android 15
+
 - Opens at `https://<host>/passes` (default host: the live CloudFront URL; override with `-PfestiflowHost=…`).
 - Event QR links (`/e/FF-…`) and stall QR links (`/join/…`) open in the app.
 - "Your turn" notifications show as FestiFlow's own (Android 13+ asks for permission).
