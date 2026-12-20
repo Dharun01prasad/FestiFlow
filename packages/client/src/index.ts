@@ -141,6 +141,7 @@ export function createClient(options: ClientOptions) {
     signUp: (body: SignUpBody, requestId?: string) => call('signUp', {}, body, requestId),
     signIn: (body: SignInBody) => call('signIn', {}, body),
     listEvents: () => call('listEvents', {}),
+    resolveEventCode: (code: string) => call('resolveEventCode', { code }),
     eventStatus: (eventId: string) => call('eventStatus', { eventId }),
     myPasses: () => call('myPasses', {}),
     desk: () => call('desk', {}),

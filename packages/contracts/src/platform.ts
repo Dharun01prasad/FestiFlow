@@ -77,6 +77,8 @@ export interface EventSummary {
   startsAt: IsoUtc;
   endsAt: IsoUtc;
   queueStalls: number;
+  /** Public event code for posters and the event QR (contract 2.3), e.g. "FF-7K3QX2". */
+  code: string;
   /** Created by the simulation. */
   demo: boolean;
 }

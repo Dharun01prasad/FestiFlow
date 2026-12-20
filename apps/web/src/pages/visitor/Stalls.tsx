@@ -1,5 +1,8 @@
 import { useCallback, useEffect, useState } from 'react';
-import type { EventSummary, PassView, StallStatus } from '@festiflow/contracts';
+import { eventCodeFrom, eventCodeOf } from '@festiflow/contracts';
+import type { PassView, StallStatus } from '@festiflow/contracts';
+import type { FormEvent } from 'react';
+import { forgetEvent, myEvents, rememberEvent } from '../../lib/myEvents.ts';
 import { data, visitorApi } from '../../lib/api.ts';
 import { describeError, errorCode } from '../../lib/errors.ts';
 import { linkTo, navigate } from '../../lib/router.ts';
@@ -8,7 +11,6 @@ import { usePoll } from '../../lib/usePoll.ts';
 import { Badge, Empty, Icon, Notice, PageHead, Spinner } from '../../components/ui/index.tsx';
 import { useVisitor } from './VisitorApp.tsx';
 
-const LAST_EVENT = 'ff_last_event';
 
 /** Join a queue, creating an anonymous visitor session first if needed. */
 export function useJoin() {
@@ -43,37 +45,78 @@ export function stallBadge(s: StallStatus) {
 }
 
 export function Stalls({ eventId }: { eventId: string | null }) {
-  return eventId ? <EventStalls eventId={eventId} /> : <EventList />;
+  return eventId ? <EventStalls eventId={eventId} /> : <MyEventsPage />;
 }
 
-function EventList() {
-  const [events, setEvents] = useState<EventSummary[] | null>(null);
+/** Enter the code from the event's poster. */
+export function EventCodeForm({ autoFocus = false }: { autoFocus?: boolean }) {
+  const [text, setText] = useState('');
   const [error, setError] = useState<string | null>(null);
-  const last = localStorage.getItem(LAST_EVENT);
-  useEffect(() => { data(visitorApi.listEvents()).then((r) => setEvents(r.events), (e) => setError(describeError(e))); }, []);
-  if (error) return <Notice tone="danger" role="alert">{error}</Notice>;
-  if (!events) return <Spinner label="Finding events" />;
-  const sorted = [...events].sort((a, b) => Number(b.id === last) - Number(a.id === last));
+  const [busy, setBusy] = useState(false);
+  async function submit(e: FormEvent) {
+    e.preventDefault();
+    const code = eventCodeFrom(text);
+    if (!code) { setError('An event code looks like FF-7K3QX2. It\'s on the event\'s posters.'); return; }
+    setBusy(true);
+    setError(null);
+    try {
+      const { event } = await data(visitorApi.resolveEventCode(code));
+      rememberEvent(event);
+      navigate(`/stalls/${encodeURIComponent(event.id)}`);
+    } catch (err) {
+      setError(errorCode(err) === 'NOT_FOUND' ? 'No event has that code. Check it against the poster.' : describeError(err));
+    } finally { setBusy(false); }
+  }
+  return (
+    <form className="code-form" onSubmit={submit}>
+      <label htmlFor="event-code">Event code</label>
+      <div className="code-row">
+        <input id="event-code" value={text} onChange={(e) => setText(e.target.value)} placeholder="FF-7K3QX2" autoCapitalize="characters" autoComplete="off" spellCheck={false} autoFocus={autoFocus} data-testid="event-code-input" />
+        <button className="primary" type="submit" disabled={busy} data-testid="event-code-go">{busy ? 'Opening…' : 'Open'}</button>
+      </div>
+      {error && <p className="field-error" role="alert">{error}</p>}
+    </form>
+  );
+}
+
+function MyEventsPage() {
+  const auth = useVisitor();
+  const mine = usePoll(async () => (await data(visitorApi.myPasses())).passes, [auth.status], auth.status === 'signed-in');
+  const [list, setList] = useState(myEvents);
+  // Events the visitor holds passes at count as theirs too (e.g. passes joined on another device).
+  const passEvents = new Map((mine.last ?? []).map((p) => [p.eventId, p.eventName] as const));
+  const known = new Set(list.map((e) => e.id));
+  const extra = [...passEvents].filter(([id]) => !known.has(id)).map(([id, name]) => ({ id, name, code: '', at: 0 }));
+  const events = [...list, ...extra];
   return (
     <div className="stack">
-      <PageHead title="Events" subtitle="Pick an event to see its stalls and live waits." />
-      {sorted.length === 0 ? (
-        <Empty icon="calendar" title="No events yet">When an organiser publishes an event it appears here. You can also scan a stall's QR code.</Empty>
-      ) : (
-        <ul className="event-list">
-          {sorted.map((e) => (
-            <li key={e.id}>
-              <a href={`/stalls/${e.id}`} onClick={linkTo(`/stalls/${e.id}`)} className="event-row" data-testid="event-row">
-                <span className="event-icon"><Icon name="calendar" /></span>
-                <span className="event-text">
-                  <strong>{e.name} {e.demo && <Badge tone="demo">Simulation</Badge>} {e.id === last && <Badge tone="brand">Recent</Badge>}</strong>
-                  <span className="muted">{e.orgName ?? 'Independent'} · {formatTime(e.startsAt, e.timezone)}–{formatTime(e.endsAt, e.timezone)} · {e.queueStalls} stall{e.queueStalls === 1 ? '' : 's'}</span>
-                </span>
-                <Icon name="chevron" />
-              </a>
-            </li>
-          ))}
-        </ul>
+      <PageHead title="Find your event" subtitle="Scan the event's QR code or type the code from its poster to see its stalls." />
+      <section className="card event-entry">
+        <a className="btn primary lg block" href="/scan" onClick={linkTo('/scan')} data-testid="scan-event"><Icon name="scan" /> Scan event QR</a>
+        <div className="or"><span>or</span></div>
+        <EventCodeForm />
+      </section>
+      {events.length > 0 && (
+        <section aria-labelledby="h-my-events">
+          <h2 id="h-my-events" className="section-label">Your events</h2>
+          <ul className="event-list">
+            {events.map((e) => (
+              <li key={e.id} className="event-li">
+                <a href={`/stalls/${e.id}`} onClick={linkTo(`/stalls/${e.id}`)} className="event-row" data-testid="my-event-row">
+                  <span className="event-icon"><Icon name="calendar" /></span>
+                  <span className="event-text">
+                    <strong>{e.name} {passEvents.has(e.id) && <Badge tone="brand">Your passes</Badge>}</strong>
+                    {e.code && <span className="muted">Code {e.code}</span>}
+                  </span>
+                  <Icon name="chevron" />
+                </a>
+                {known.has(e.id) && !passEvents.has(e.id) && (
+                  <button className="ghost sm" aria-label={`Remove ${e.name} from your events`} onClick={() => { forgetEvent(e.id); setList(myEvents()); }}><Icon name="x" size={16} /></button>
+                )}
+              </li>
+            ))}
+          </ul>
+        </section>
       )}
     </div>
   );
@@ -84,7 +127,9 @@ function EventStalls({ eventId }: { eventId: string }) {
   const status = usePoll(async () => data(visitorApi.eventStatus(eventId)), [eventId]);
   const mine = usePoll(async () => (await data(visitorApi.myPasses())).passes, [auth.status], auth.status === 'signed-in');
   const { join, busy, error } = useJoin();
-  useEffect(() => { localStorage.setItem(LAST_EVENT, eventId); }, [eventId]);
+  // Opening an event's stalls (by code, QR or link) makes it one of "your events".
+  const seen = status.last?.event;
+  useEffect(() => { if (seen) rememberEvent(seen); }, [seen?.id]); // eslint-disable-line react-hooks/exhaustive-deps
 
   if (!status.last) {
     if (status.failures) return <Notice tone="danger" role="alert">{errorCode(status.error) === 'NOT_FOUND' ? 'This event does not exist any more.' : describeError(status.error)}</Notice>;
@@ -98,9 +143,9 @@ function EventStalls({ eventId }: { eventId: string }) {
 
   return (
     <div className="stack">
-      <a href="/stalls" onClick={linkTo('/stalls')} className="back-link"><Icon name="back" size={16} /> All events</a>
+      <a href="/stalls" onClick={linkTo('/stalls')} className="back-link"><Icon name="back" size={16} /> Your events</a>
       <PageHead title={event.name} eyebrow={event.demo ? 'Simulation · demo market' : event.orgName ?? undefined}
-        subtitle={`Open ${formatTime(event.startsAt, event.timezone)}–${formatTime(event.endsAt, event.timezone)} · live waits update every 5 seconds`} />
+        subtitle={`Open ${formatTime(event.startsAt, event.timezone)}–${formatTime(event.endsAt, event.timezone)} · event code ${event.code ?? eventCodeOf(event.id)} · live waits update every 5 seconds`} />
       {error && <Notice tone="danger" role="alert">{error}</Notice>}
       {full && <Notice tone="warn">You hold 3 passes, the most at once. Use or leave one to join another queue.</Notice>}
       <ul className="stall-list">

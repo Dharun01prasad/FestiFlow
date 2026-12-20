@@ -2,7 +2,7 @@
 // Runs against the real queue and simulation modules.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { createManualClock, fromVenueMetres, makeWinterMarketEvent, setupFromEvent } from '@festiflow/contracts';
+import { eventCodeFrom, eventCodeOf, createManualClock, fromVenueMetres, makeWinterMarketEvent, setupFromEvent } from '@festiflow/contracts';
 import type { EventSetup, VenueGeoAnchor } from '@festiflow/contracts';
 import { queueModule } from '@festiflow/queue';
 import { simulationModule } from '@festiflow/simulation';
@@ -464,4 +464,33 @@ test('aws demo deployment: simulation enabled, no timer, advances on requests ac
   // Stopping from one instance stops it for all.
   await call(b, 'POST', '/api/demo/simulation', { action: 'stop' });
   assert.equal((await call(a, 'GET', '/api/demo/simulation')).json.running, false);
+});
+
+test('event codes: every event has one; visitors open an event by code (any case, with or without FF-), not from a list', async () => {
+  const h = make();
+  const { org, eventId } = await world(h);
+  const overview = (await h.call('GET', '/api/org', { token: org.token })).json;
+  const code = overview.events.find((e: { id: string }) => e.id === eventId).code as string;
+  assert.match(code, /^FF-[23456789ABCDEFGHJKMNPQRSTVWXYZ]{6}$/);
+  assert.equal(code, eventCodeOf(eventId));
+  for (const typed of [code, code.toLowerCase(), code.slice(3), ` ff ${code.slice(3).toLowerCase()} `]) {
+    const r = await h.call('GET', `/api/event-codes/${encodeURIComponent(typed)}`);
+    assert.equal(r.status, 200, typed);
+    assert.equal(r.json.event.id, eventId);
+    assert.equal(r.json.event.code, code);
+  }
+  assert.equal((await h.call('GET', '/api/event-codes/FF-222222')).status, code === 'FF-222222' ? 200 : 404);
+  assert.equal((await h.call('GET', '/api/event-codes/nonsense!')).status, 400);
+  // The public status carries the code too.
+  assert.equal((await h.call('GET', `/api/events/${eventId}/status`)).json.event.code, code);
+});
+
+test('event code parsing: QR links, bare codes and noise', () => {
+  const c = eventCodeOf('winter-market-live');
+  assert.equal(eventCodeFrom(`https://example.org/e/${c}`), c);
+  assert.equal(eventCodeFrom(`https://example.org/e/${c.toLowerCase()}?utm=poster`), c);
+  assert.equal(eventCodeFrom(c.slice(3)), c);
+  assert.equal(eventCodeFrom('https://example.org/join/x?stall=y'), null);
+  assert.equal(eventCodeFrom('FF1:abc:def'), null);
+  assert.notEqual(eventCodeOf('a'), eventCodeOf('b'));
 });

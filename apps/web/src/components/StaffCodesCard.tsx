@@ -4,6 +4,7 @@
  */
 import { useState } from 'react';
 import type { FestiEvent, StaffCode } from '@festiflow/contracts';
+import { EventPoster } from './EventPoster.tsx';
 import { QrImage } from './QrImage.tsx';
 import { Icon } from './ui/index.tsx';
 
@@ -49,6 +50,15 @@ export function StaffCodesCard({ event, codes, notice }: { event: FestiEvent; co
             </table>
           </div>
         )}
+      </section>
+
+      <section className="card print-sheet">
+        <div className="card-head no-print">
+          <h2>Event QR and code</h2>
+          <button type="button" className="sm" onClick={() => window.print()}><Icon name="print" size={16} /> Print</button>
+        </div>
+        <p className="fine no-print">Put this on posters, tickets and social posts. Visitors scan it (or type the code in the app's Stalls tab) to see this event's stalls. They never see other events.</p>
+        <EventPoster eventId={event.id} name={event.name} />
       </section>
 
       <section className="card print-sheet">

@@ -10,6 +10,7 @@ import { linkTo, navigate } from '../lib/router.ts';
 import { formatClock } from '../lib/serverTime.ts';
 import { useSimulationStatus } from '../components/SimulationPill.tsx';
 import { Badge, Icon, Notice, Spinner, Stat } from '../components/ui/index.tsx';
+import { EventPoster } from '../components/EventPoster.tsx';
 import type { IconName } from '../components/ui/index.tsx';
 
 const HOME: Record<DemoAccount['role'], string> = { organiser: '/organiser', vendor: '/vendor', visitor: '/passes' };
@@ -96,6 +97,16 @@ export function Simulation() {
                 ))}
               </div>
             </section>
+
+            {s.eventId && (
+              <section className="card sim-poster">
+                <div>
+                  <h2>The demo market's event QR</h2>
+                  <p className="muted">This is what the organiser puts on posters. On a phone, open FestiFlow → <strong>Scan</strong> and point it at this QR, or tap <strong>Stalls</strong> and type the code.</p>
+                </div>
+                <EventPoster eventId={s.eventId} name="Winter Market (simulation)" size={190} />
+              </section>
+            )}
 
             <section className="card">
               <h2>Try this</h2>

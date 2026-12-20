@@ -1,0 +1,47 @@
+// FestiFlow for Android: a Trusted Web Activity around the live web app.
+// The app is the website running full-screen in the phone's Chrome, so camera (QR scanning),
+// location, notifications and keep-screen-on behave exactly as on the web. No native code.
+plugins { id 'com.android.application' }
+
+def host = project.findProperty('festiflowHost') ?: 'd2yvzbafl3zy4m.cloudfront.net'
+
+android {
+    namespace 'com.festiflow.app'
+    compileSdk 35
+    defaultConfig {
+        applicationId 'com.festiflow.app'
+        minSdk 24
+        targetSdk 35
+        versionCode 3
+        versionName '2.0.3'
+        manifestPlaceholders = [host: host]
+        resValue 'string', 'host', host
+    }
+    // Signing: pass a keystore with -PksFile=… -PksPass=… -PkeyAlias=… -PkeyPass=… (never commit it).
+    // Its SHA-256 fingerprint must be in apps/web/public/.well-known/assetlinks.json, or Chrome
+    // shows a URL bar above the app.
+    signingConfigs {
+        release {
+            if (project.hasProperty('ksFile')) {
+                storeFile file(project.property('ksFile'))
+                storePassword project.property('ksPass')
+                keyAlias project.property('keyAlias')
+                keyPassword project.property('keyPass')
+            }
+        }
+    }
+    buildTypes {
+        release {
+            minifyEnabled false
+            if (project.hasProperty('ksFile')) signingConfig signingConfigs.release
+        }
+    }
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_17
+        targetCompatibility JavaVersion.VERSION_17
+    }
+}
+
+dependencies {
+    implementation 'com.google.androidbrowserhelper:androidbrowserhelper:2.5.0'
+}

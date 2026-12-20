@@ -12,6 +12,7 @@ import type { IconName } from '../../components/ui/index.tsx';
 import { SimulationPill } from '../../components/SimulationPill.tsx';
 import { Passes } from './Passes.tsx';
 import { Stalls } from './Stalls.tsx';
+import { OpenEvent } from './OpenEvent.tsx';
 import { Scan } from './Scan.tsx';
 import { Join } from './Join.tsx';
 
@@ -25,15 +26,17 @@ export function useVisitor(): AuthState {
 const TABS: Array<{ to: string; label: string; icon: IconName; match: (p: string) => boolean }> = [
   { to: '/passes', label: 'My passes', icon: 'ticket', match: (p) => p === '/passes' },
   { to: '/scan', label: 'Scan', icon: 'scan', match: (p) => p === '/scan' },
-  { to: '/stalls', label: 'Stalls', icon: 'store', match: (p) => p.startsWith('/stalls') || p.startsWith('/join') },
+  { to: '/stalls', label: 'Stalls', icon: 'store', match: (p) => p.startsWith('/stalls') || p.startsWith('/join') || p.startsWith('/e/') },
 ];
 
 export function VisitorApp({ path, search }: { path: string; search: URLSearchParams }) {
   const auth = useAuth('visitor');
   const join = /^\/join\/([A-Za-z0-9_-]+)\/?$/.exec(path);
   const stallsEvent = /^\/stalls\/([A-Za-z0-9_-]+)\/?$/.exec(path);
+  const eventCode = /^\/e\/([A-Za-z0-9-]{1,16})\/?$/.exec(path);
   let page: ReactNode;
   if (join) page = <Join eventId={join[1]!} stallId={search.get('stall')} />;
+  else if (eventCode) page = <OpenEvent code={eventCode[1]!} />;
   else if (path === '/scan') page = <Scan />;
   else if (stallsEvent) page = <Stalls eventId={stallsEvent[1]!} />;
   else if (path === '/stalls') page = <Stalls eventId={search.get('event')} />;

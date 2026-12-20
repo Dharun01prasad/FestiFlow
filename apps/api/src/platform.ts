@@ -2,7 +2,7 @@
  * Platform handlers (contract 2.0): accounts, organisations, events, visitor passes,
  * the vendor desk and the organiser's lists. Built on the Core from app.ts.
  */
-import {
+import { eventCodeOf, normaliseEventCode,
   ACCOUNT_LIMITS,
   ACTIVE_TICKET_STATUSES,
   FestiError,
@@ -283,8 +283,17 @@ export function platformHandlers(core: Core): Record<string, RouteHandler> {
 
     listEvents: async () => {
       const rows = await kv.list<EventSummary>('eventindex');
-      const events = rows.map((r) => r.value).sort((a, b) => Number(a.demo) - Number(b.demo) || a.startsAt.localeCompare(b.startsAt) || a.name.localeCompare(b.name));
+      // Rows indexed before contract 2.3 have no code: it's derived from the id, so add it on read.
+      const events = rows.map((r) => ({ ...r.value, code: eventCodeOf(r.value.id) })).sort((a, b) => Number(a.demo) - Number(b.demo) || a.startsAt.localeCompare(b.startsAt) || a.name.localeCompare(b.name));
       return { body: { events } };
+    },
+
+    resolveEventCode: async (ctx) => {
+      const code = normaliseEventCode(decodeURIComponent(ctx.params.code ?? ''));
+      if (!code) throw new FestiError('BAD_REQUEST', 'An event code looks like FF-7K3QX2.');
+      const hit = (await kv.list<EventSummary>('eventindex')).find((r) => eventCodeOf(r.value.id) === code);
+      if (!hit) throw new FestiError('NOT_FOUND', 'No event has that code. Check it against the poster.');
+      return { body: { event: { ...hit.value, code } } };
     },
 
     eventStatus: async (ctx) => {

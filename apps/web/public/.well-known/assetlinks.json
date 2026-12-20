@@ -1,0 +1,10 @@
+[
+  {
+    "relation": ["delegate_permission/common.handle_all_urls"],
+    "target": {
+      "namespace": "android_app",
+      "package_name": "com.festiflow.app",
+      "sha256_cert_fingerprints": ["7B:C1:03:77:8A:7B:9D:81:38:CC:CE:67:DF:D9:D3:3D:23:BE:F8:21:F8:C5:C6:94:AF:18:65:3A:7F:B9:7E:7A"]
+    }
+  }
+]
