@@ -1,37 +1,38 @@
-# 160-second demo recording script
+# Demo video script (under 3 minutes)
 
-**Setup (before recording, about 2 minutes)**
+The rules: the video must be under 3 minutes, on YouTube (public or unlisted), and it must **show AWS being used**. Judges score only what the video shows. This script runs on the live site: https://d2yvzbafl3zy4m.cloudfront.net
 
-1. `DEMO_HOST=0.0.0.0 npm run demo`. Use the LAN address it prints.
-2. Open `/simulation` and press **Start simulation**. Leave **Simulated staff serve the queues** on.
-3. Arrange three windows (separate browser profiles, or one browser with three tabs: each role keeps its own sign-in):
-   - **Phone:** a real phone on the same private Wi-Fi, or a 390×844 browser window. On the simulation page, press **Open** on *Visitor app*.
-   - **Vendor:** **Open** on *Vendor desk: Hot cocoa*.
-   - **Organiser laptop:** **Open** on *Organiser dashboard*.
-4. Optional AWS beat: `docker compose -f infra/docker-compose.yml up -d`, `npm run build -w @festiflow/api`, then `npm run aws:local` once to warm the Lambda image.
-5. Never use a public tunnel. Never show a full request ID, a token, or any password other than the public demo one. The only proof on screen is the one-time code in the pass beat.
+## Before recording (about 5 minutes)
 
-| Time | Screen | Action | Say (about 2.5 words per second) |
+1. **Laptop, window 1 (organiser):** open the site → **Simulation** → **Start simulation**, and leave *Simulated staff serve the queues* on. Press **Open** on *Organiser dashboard*, then go to **Live map**.
+2. **Laptop, window 2 (vendor), in a private window or another browser:** **Simulation** → **Open** on *Vendor desk: Santa photos*. Leave the pin question unanswered, because pinning is a beat in the video.
+3. **Phone (visitor):** open the site in Chrome → **Simulation** → **Open** on *Visitor app*. Optionally tap **Add to home screen** first and open FestiFlow from the home-screen icon, so it looks like an app.
+4. **AWS console** in a third tab, region **Asia Pacific (Sydney)**: CloudFormation → stack `festiflow` → *Resources*. A second tab: DynamoDB → Tables → `festiflow-app` → *Explore table items*.
+5. Record the phone with screen recording, or mirror it. Wait about 30 s after starting the simulation so the queues and the heat map fill up.
+6. Never show a token, the AWS account ID or a password, except the public demo password.
+
+## Script
+
+| Time | Screen | Action | Say |
 |---|---|---|---|
-| 0:00–0:08 | Title | — | "Outdoor winter market, minus four degrees. FestiFlow moves the wait somewhere warmer." |
+| 0:00–0:10 | Landing page | — | "Winter market, minus four outside, and a 20-minute queue for hot cocoa. FestiFlow lets you keep your place in line and wait somewhere warm." |
 | **Visitor** | | | |
-| 0:08–0:22 | Phone | **Stalls** → Winter Market → **Get a pass** at Hot cocoa. The pass shows the number, people ahead and the time. | "A visitor gets a pass for hot cocoa. They can see how many people are ahead and when they'll be called." |
-| 0:22–0:34 | Phone | Point at the advice ("Time to warm up" or "Stay close"). Get a second pass at the Gingerbread bakery. | "It says whether there's time to go somewhere warm and come back. One person can hold up to three passes." |
+| 0:10–0:25 | Phone | **Stalls** → get a pass at **Hot cocoa**, then one at **Santa photos**. | "A visitor scans the stall's QR, or picks it from the list, and gets a numbered pass. They can hold up to three at once." |
+| 0:25–0:40 | Phone | Point at people ahead, the time and the advice. Tap **Keep screen on**. | "Each pass shows how many are ahead, when they'll be called, and whether there's time to warm up. Keep the page open and it chimes and buzzes when it's time." |
+| 0:40–0:58 | Phone | **Turn on location** → *Use a demo position* (the demo market is in Bengaluru). The advice changes to "… from where you are". | "Turn on location and the phone works out the walk back from where you really are. Your coordinates never leave the phone: it only sends which 10-metre square you're in, under a random code, not your account." |
 | **Vendor** | | | |
-| 0:34–0:48 | Vendor | Point at *In queue*, *Next up* and the counters. Press **+** on *Running behind*. | "The cocoa vendor sees the queue, who's next and each counter. Running five minutes late? One tap…" |
-| 0:48–0:56 | Phone | The cocoa estimate grows by 5 minutes. | "…and every guest's estimate updates." |
-| 0:56–1:12 | Vendor | **Call next** until the demo visitor is called. (Simulated staff never check in a real visitor.) | "When it's this visitor's turn, the vendor calls them." |
-| 1:12–1:26 | Phone | The pass turns green: countdown, QR and one-time code. | "The phone buzzes: go to the counter, with two minutes to get there and a one-time code." |
-| 1:26–1:38 | Vendor | **Scan a pass** or type the code → **Check in**. | "The vendor scans it, and the code works only once." |
+| 0:58–1:12 | Vendor | "Are you inside your stall?" → pin. | "A vendor pins their stall once, from inside it. Walking times come from real pins, not a hand-drawn map." |
+| 1:12–1:28 | Vendor | Point at the queue and next up. Tap **+5 min** on *Running behind*. | "The vendor sees the queue and who's next. Running late? One tap, and every guest's estimate updates." |
 | **Organiser** | | | |
-| 1:38–1:56 | Organiser | **Overview**: every queue, waiting, counters, wait to join, status. | "The organiser sees every queue live: how many are waiting, which counters are open, and what the wait is to join." |
-| 1:56–2:10 | Organiser | **Vendors**, then **Visitors**. | "Their vendors, who's at their desk, and every visitor in a queue, with how long they waited." |
-| **AWS (optional)** | | | |
-| 2:10–2:24 | Terminal | `npm run aws:local`: "AWS Lambda runtime", redacted request ID, `ok: true`. | "The staffing comparison runs as an AWS Lambda function in the official Lambda runtime, locally through SAM, with no cloud charges." |
-| 2:24–2:40 | Title | — | "It doesn't add capacity and isn't a safety system. It helps people wait somewhere warmer and helps vendors and organisers run the queue." |
+| 1:28–1:50 | Organiser | **Live map**: pins, busy squares, queue badges. Switch to **3D**. | "The organiser's live map follows the pins. If the stalls were set up in a different order on the day, the map shows the real layout. Busy squares show where people gather, and only squares with three or more people appear, so nobody can be singled out." |
+| 1:50–2:05 | Organiser | **Overview**, then **Visitors**. | "Every queue, every vendor and every waiting visitor, live." |
+| **AWS** | | | |
+| 2:05–2:30 | AWS console | CloudFormation stack resources → DynamoDB items (refresh while the simulation runs). | "It all runs on AWS, deployed with SAM. CloudFront serves the app, API Gateway and Lambda run the API, and every pass, queue and pin lives in DynamoDB. These rows are the live market." |
+| **Close** | | | |
+| 2:30–2:50 | Phone, then the landing page | The pass turns green: *It's your turn*, with the QR. | "When it's your turn, the phone tells you. FestiFlow doesn't add capacity. It moves the wait somewhere warmer." |
 
-**Accuracy notes for the narrator**
+## Accuracy notes
 
-- Simulated visitors are labelled "Simulated visitor" on every screen. Say so if they're visible.
-- Say "AWS Lambda runtime, locally via SAM". Don't say "deployed to AWS" unless a separately approved cloud deployment exists.
-- Don't present the Expo app or location as tested on a device.
+- Simulated visitors are labelled "Simulated visitor". Say "simulated" if they're on screen.
+- Say "on AWS" freely: the stack is deployed. Don't call the Android app tested on a device, and don't claim alerts arrive while the phone is locked. They need the page open (see docs/known-limitations.md).
+- If the visitor isn't called in time for the close, call them from the **Hot cocoa** vendor desk (**Call next**).

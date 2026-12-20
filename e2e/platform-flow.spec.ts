@@ -59,6 +59,11 @@ test('organiser, vendor and visitor each see only their own app, end to end', as
   await expect(visitor).toHaveURL(/\/passes/);
   await expect(visitor.getByTestId('pass-card')).toHaveCount(2);
   expect((await visitor.getByTestId('ticket-number').allTextContents()).sort()).toEqual(['C1', 'P1']);
+  // While-you-wait tools: keep the screen on (Chromium supports the Wake Lock API) and remember the choice.
+  await expect(visitor.getByTestId('wait-tools')).toBeVisible();
+  await visitor.getByTestId('keep-awake').click();
+  await expect(visitor.getByTestId('keep-awake')).toHaveAttribute('aria-pressed', 'true');
+  expect(await visitor.evaluate(() => localStorage.getItem('ff_keep_awake'))).toBe('1');
   await visitor.screenshot({ path: 'test-results/screens/2-visitor-two-passes.png', fullPage: true });
 
   // 5. The vendor sees one waiting guest and calls them.

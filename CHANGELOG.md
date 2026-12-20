@@ -1,5 +1,12 @@
 # Changelog
 
+## v2.0.2
+
+- **Install FestiFlow like an app.** A web app manifest, icons and a service worker (which caches nothing, so data is always live) let visitors add FestiFlow to their home screen. On Android it's one tap; on iPhone it's Share → Add to Home Screen.
+- **While you wait.** My passes has a *While you wait* panel: **Keep screen on** (Wake Lock, remembered), **Alert me when it's my turn**, and **Add to home screen**. Being called, or told to head back, now plays a short chime as well as buzzing.
+- **Fix:** turn alerts never appeared on Android, which only allows notifications through a service worker. They now go through it.
+- Docs: a live-site demo video script, a submission writeup draft, and the live URL in the README.
+
 ## v2.0.1
 
 - **Layouts are just the entrance and the stalls.** Event setup no longer offers walkways or stages, new events and the winter market template start without them, and the live map (2D and 3D) and the simulation's market show only the entrance and stalls. Older events keep working; any walkway or stage they had is hidden on the live map.

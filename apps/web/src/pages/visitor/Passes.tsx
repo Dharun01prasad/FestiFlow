@@ -13,6 +13,7 @@ import { QrImage } from '../../components/QrImage.tsx';
 import { useTick } from '../../components/useTick.ts';
 import { Badge, Empty, Icon, Notice, PageHead, Spinner } from '../../components/ui/index.tsx';
 import { useVisitor } from './VisitorApp.tsx';
+import { alertVisitor, unlockSound, useKeepAwake, useInstall } from '../../lib/alerts.ts';
 
 const ADVICE: Record<AdviceKind, { title: string; tone: string; icon: 'coffee' | 'clock' | 'alert' | 'bell' | 'info' }> = {
   roam: { title: 'You have time to warm up', tone: 'calm', icon: 'coffee' },
@@ -22,11 +23,30 @@ const ADVICE: Record<AdviceKind, { title: string; tone: string; icon: 'coffee' |
   unavailable: { title: 'No estimate right now', tone: 'neutral', icon: 'info' },
 };
 
-function notify(text: string) {
-  try { navigator.vibrate?.([250, 120, 250]); } catch { /* not supported */ }
-  try {
-    if ('Notification' in window && Notification.permission === 'granted' && document.visibilityState !== 'visible') new Notification('FestiFlow', { body: text, tag: 'festiflow-turn' });
-  } catch { /* not supported */ }
+/** While a pass is active: keep the screen on, allow notifications, add to home screen. */
+function WaitTools({ notifyState, onNotify }: { notifyState: NotificationPermission | 'unsupported'; onNotify: () => void }) {
+  const awake = useKeepAwake(true);
+  const inst = useInstall();
+  return (
+    <section className="wait-tools" aria-label="While you wait" data-testid="wait-tools">
+      <p className="wait-tools-title"><Icon name="bell" size={16} /> While you wait, keep this page open. We'll chime and buzz when it's time.</p>
+      <div className="wait-tools-row">
+        {awake.supported && (
+          <button className={`chip ${awake.wanted ? 'on' : ''}`} aria-pressed={awake.wanted} onClick={awake.toggle} data-testid="keep-awake">
+            <Icon name="sun" size={16} /> {awake.wanted ? (awake.held ? 'Screen stays on' : 'Screen on (when open)') : 'Keep screen on'}
+          </button>
+        )}
+        {notifyState === 'default' && (
+          <button className="chip" onClick={onNotify} data-testid="notify-me"><Icon name="bell" size={16} /> Alert me when it's my turn</button>
+        )}
+        {notifyState === 'granted' && <span className="chip on static"><Icon name="check" size={16} /> Alerts on</span>}
+        {inst.mode === 'prompt' && (
+          <button className="chip" onClick={() => void inst.install()} data-testid="install-app"><Icon name="plus" size={16} /> Add to home screen</button>
+        )}
+      </div>
+      {inst.mode === 'ios' && <p className="fine">On iPhone: tap Share, then <strong>Add to Home Screen</strong>, to open FestiFlow like an app.</p>}
+    </section>
+  );
 }
 
 export function Passes({ highlight }: { highlight: string | null }) {
@@ -54,7 +74,7 @@ export function Passes({ highlight }: { highlight: string | null }) {
       if (before && before !== kind && (kind === 'go-to-counter' || kind === 'return-now')) {
         const text = kind === 'go-to-counter' ? `${p.pass.ticket.number} at ${p.stallName} is called. Go to the counter now.` : `${p.pass.ticket.number}: head back to ${p.stallName} now.`;
         setReminder(text);
-        notify(text);
+        void alertVisitor(text);
       }
       previous.current.set(p.pass.ticket.id, kind);
     }
@@ -74,10 +94,8 @@ export function Passes({ highlight }: { highlight: string | null }) {
           <button onClick={() => setReminder(null)} aria-label="Dismiss reminder">OK</button>
         </div>
       )}
-      {signedIn && passes.length > 0 && notifyState === 'default' && (
-        <button className="notify-btn" onClick={async () => setNotifyState(await Notification.requestPermission())}>
-          <Icon name="bell" size={18} /> Alert me when it's my turn
-        </button>
+      {signedIn && passes.length > 0 && (
+        <WaitTools notifyState={notifyState} onNotify={async () => { unlockSound(); setNotifyState(await Notification.requestPermission()); }} />
       )}
       {signedIn && map && passes.length > 0 && <LocationCard loc={loc} eventName={map.eventName} />}
       {poll.stale && <Notice tone="warn" role="status">Connection problems. Showing your passes from {formatClock(poll.lastOkAt)}; advice is paused until we reconnect.</Notice>}

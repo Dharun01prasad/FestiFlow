@@ -30,6 +30,7 @@
 - **Location edge cases.** A reading counts only if its whole accuracy disk is inside one zone, so guests near zone edges or with poor GPS are not counted. Zone sharing needs the venue anchor (`FESTIFLOW_VENUE_ANCHOR`).
 - **Event edits.** An update checks the event version, but the version check and the write are separate key-value operations. Two organisers saving the same event (or a vendor changing counters) at the same instant on separate API processes could lose one change.
 - **Organiser lists scan.** The overview and visitor list read every stall's ticket history on each refresh. Fine for a market; a large festival would need an index.
+- **Alerts need the page open.** The chime, vibration and notification come from the open page (or the installed app in front). With the page closed or the phone locked, nothing arrives until it's opened again. Web push or the native app would fix this. **Keep screen on** uses the browser's Wake Lock (Chrome, Edge, Safari 16.4+), and sound plays only after the visitor has touched the page once.
 - **Location on the web is foreground only.** The browser stops sharing when the page is closed or the phone is locked. The venue is the 60 × 40 m grid (plus a 15 m margin), so a larger site needs a bigger grid.
 - **Pins need the venue location.** Without it, stalls can't be pinned, walking advice is off and the live map shows only the drawn plan.
 - **Camera scanning.** Browsers only open the camera on `https://` or `localhost`. On a plain-HTTP LAN address the scanner says so and offers the typed code or link instead.

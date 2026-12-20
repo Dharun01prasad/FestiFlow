@@ -6,8 +6,10 @@ A visitor scans the QR at the cocoa stall, gets a numbered pass and goes somewhe
 
 A virtual ticket doesn't add service capacity. FestiFlow moves the wait somewhere warmer. It is not a crowd-safety assessment.
 
+> **Live:** https://d2yvzbafl3zy4m.cloudfront.net (press **Simulation** for a demo market with ready-made accounts)
+>
 > **Status:** v2 platform, deployed on AWS (Lambda + API Gateway + DynamoDB, web on S3 + CloudFront) and runnable locally.
-> - **Web:** organiser, vendor and visitor accounts, each with its own app; organisations, events, invite codes and up to 3 passes per visitor. A **Simulation** button runs a demo market with ready-made accounts. Everything runs against a session-bound API with the real queue engine (memory or DynamoDB).
+> - **Web:** organiser, vendor and visitor accounts, each with its own app; organisations, events, invite codes and up to 3 passes per visitor. Stalls are pinned by their vendors; visitors can opt in to walking times from where they are (coordinates stay on the phone), and organisers get a live 2D/3D map with crowd heat. The visitor app installs to the home screen, can keep the screen on, and chimes, buzzes and notifies when it's time. A **Simulation** button runs a demo market with ready-made accounts. Everything runs against a session-bound API with the real queue engine (memory or DynamoDB).
 > - **Guest app:** the Expo Android app (single pass, no sign-in) is tested at the component and protocol level, but **not yet on an Android device** (no Android SDK on the build machine).
 > - **AWS:** one SAM stack in ap-southeast-2: the API runs on Lambda behind an HTTP API, data lives in DynamoDB, and CloudFront serves the web app and `/api/*` from one HTTPS origin. The Simulation button works there too. A $10 monthly AWS budget watches spend. Deploy steps are in [infra/README.md](infra/README.md); limits are in [docs/known-limitations.md](docs/known-limitations.md).
 
